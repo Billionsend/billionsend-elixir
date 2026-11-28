@@ -2,7 +2,7 @@
 
 The official Elixir client for the [BillionSend](https://billionsend.com) API: send and receive email, run inboxes for agents and people, manage domains, contacts, broadcasts, templates, webhooks and more.
 
-- Every operation of the API (193), named after the API's own `operationId`s.
+- Every operation of the API (243), named after the API's own `operationId`s.
 - No dependencies: OTP's `:httpc` and `:ssl`, and Elixir's built-in `JSON`.
 - Sends that never go out twice, retries, lazy paging streams, live event streams that resume where they stopped, and webhook signature verification.
 
@@ -190,7 +190,7 @@ Each function is named after its operation's `operationId` in the API document: 
 
 Arguments come in this order: the client, the path parameters (`BillionSend.Domains.get(client, domain_id)`; a `nil` or empty one raises `ArgumentError` instead of calling the whole collection), the request body as a map, or a keyword list, which is sent as an object (`BillionSend.Domains.create(client, %{name: "acme.dev"})`), then a keyword list of options: the query and header parameters (`BillionSend.Emails.list(client, limit: 50)`; a list parameter takes a list), `:extra_headers` and `:timeout`. A body the operation does not require may be left out (`BillionSend.Domains.verify(client, domain_id)`). An unknown option, or a missing required one, raises `ArgumentError` before anything is sent. Anything the functions do not cover goes through `BillionSend.Client.request(client, "GET", "/path", query: [...])`.
 
-The functions cover all 193 operations of the published OpenAPI document and are built from the snapshot in `openapi/api.openapi.json`, which is the published document as of 28 November 2026. Request bodies and answers are plain maps, so a field the API adds later is sent and returned as it is.
+The functions cover all 243 operations of the published OpenAPI document and are built from the snapshot in `openapi/api.openapi.json`, which is the published document as of 28 November 2026. Request bodies and answers are plain maps, so a field the API adds later is sent and returned as it is.
 
 ## Pagination
 

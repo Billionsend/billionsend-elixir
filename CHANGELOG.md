@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+Snapshot synced to the published API (now 243 operations, up from 193).
+
+- New modules: `BillionSend.Billing` (`get`, `BillionSend.Billing.Plans.list`, `Plan.change`, `Addons.set`, `Overage.set`, `Invoices.list`, `Portal.create`, `Subscription.cancel` and `resume`), `BillionSend.Agent.Billing` (`get`, `subscribe`, `pay_invoice`, `cancel`), `BillionSend.Team` (`get`, `update`, `Members`, `Invitations`), `BillionSend.Notifications` (`get`, `Addresses`, `Preferences.set`) and `BillionSend.Exports` (`create`, `get`).
+- New functions: `BillionSend.Broadcasts.pause`, `resume`, `test` and `unschedule`; `Automations.Runs.retry` and `retry_failed`; `Events.Inbox.replay` and `replay_dead`; `Inboxes.Filters.set`, `Inboxes.ForwardAddresses`, `Inboxes.Webhook.set`, `Inboxes.Threads.assign`; `Domains.connect` and `Domains.Forge.enable`; `Contacts.Unreachable.remove`; `Templates.Versions.restore`; `Webhooks.test`.
+- `BillionSend.Inboxes.Messages.import(client, inbox_id, bytes, received_at: ...)` sends the bytes of one message as `message/rfc822`; `:received_at` is required, `:thread_key` and `:read` are optional.
+- `Domains.verify` and `Domains.Forge.enable` take an optional body; `Domains.verify(client, id)` is unchanged.
+- `Emails.Receiving.list` takes `:start_date` and `:end_date`. `Billing.Invoices.list` pages with `:after` only.
+- `BillionSend.Client.request/4` takes `raw: {media_type, bytes}` for a body that is the bytes of one file.
+
 ## 0.4.0 (2026-11-28)
 
 Snapshot synced to the published API (`https://billionsend.com/docs/api.openapi.json`, now 193 operations, up from 186).

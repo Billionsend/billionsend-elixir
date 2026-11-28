@@ -586,6 +586,7 @@ defmodule BillionSend.Test.Mock do
 
     case type do
       "multipart/form-data; boundary=" <> boundary -> multipart_fields(body, boundary)
+      "message/rfc822" -> body
       _ -> JSON.decode!(body)
     end
   end
@@ -643,7 +644,8 @@ defmodule BillionSend.Test.Mock do
     for p <- Operation.params(op, "path"),
         do:
           Contract.validate!(
-            call.path_params[p["name"]],
+            # A path segment is text: an integer parameter is read out of it.
+            query_value(Contract.resolve(p["schema"] || %{}), call.path_params[p["name"]]),
             p["schema"] || %{},
             "#{where} path #{p["name"]}"
           )

@@ -129,8 +129,28 @@ defmodule Generate do
 
       body = op["requestBody"]
 
-      # JSON, or a multipart form (a file upload); no operation takes both.
+      # JSON, a multipart form (a file upload) or the bytes of one file (a binary
+      # string, such as message/rfc822); no operation takes more than one.
       multipart = body != nil and Map.has_key?(body["content"], "multipart/form-data")
+
+      raw_type =
+        if body != nil and not multipart do
+          case Map.keys(body["content"]) do
+            ["application/json"] ->
+              nil
+
+            [type] ->
+              schema = resolve(spec, get_in(body, ["content", type, "schema"]))
+
+              if schema["type"] == "string" and schema["format"] == "binary" and
+                   body["required"] == true,
+                 do: type,
+                 else: raise("#{method} #{path}: unhandled request body #{type}")
+
+            types ->
+              raise "#{method} #{path}: unhandled request body #{inspect(types)}"
+          end
+        end
 
       body_schema =
         if body,
@@ -139,7 +159,11 @@ defmodule Generate do
               spec,
               get_in(body, [
                 "content",
-                if(multipart, do: "multipart/form-data", else: "application/json"),
+                cond do
+                  multipart -> "multipart/form-data"
+                  raw_type -> raw_type
+                  true -> "application/json"
+                end,
                 "schema"
               ])
             ),
@@ -186,6 +210,7 @@ defmodule Generate do
         headers: headers,
         body: body != nil,
         multipart: multipart,
+        raw_type: raw_type,
         body_required: body_required,
         body_omit_when_none: body != nil and body["required"] == false,
         idempotent: Enum.any?(by.("header"), &(String.downcase(&1["name"]) == "idempotency-key")),
@@ -330,7 +355,13 @@ defmodule Generate do
       ["BillionSend.Client.t()"] ++
         Enum.map(op.path_params, fn _ -> "String.t()" end) ++
         if(op.body,
-          do: [if(op.multipart, do: "map() | keyword()", else: "map() | list() | nil")],
+          do: [
+            cond do
+              op.raw_type -> "binary()"
+              op.multipart -> "map() | keyword()"
+              true -> "map() | list() | nil"
+            end
+          ],
           else: []
         ) ++
         ["keyword()"]
@@ -346,6 +377,11 @@ defmodule Generate do
         if(op.idempotent,
           do:
             "Sent with an Idempotency-Key: `:idempotency_key` when given, else one made up for this call, so that its retries never send twice.",
+          else: nil
+        ),
+        if(op.raw_type,
+          do:
+            "Sent as `#{op.raw_type}`: `params` is the bytes of the request, sent as they are (for an email, the whole message with its headers).",
           else: nil
         ),
         if(op.multipart,
@@ -381,7 +417,14 @@ defmodule Generate do
         if(op.query != [], do: "query: [#{query}]"),
         if(op.headers != [], do: "headers: [#{headers}]"),
         if(required != [], do: "required: #{inspect(required)}"),
-        if(op.body, do: if(op.multipart, do: "multipart: params", else: "body: params")),
+        if(op.body,
+          do:
+            cond do
+              op.raw_type -> "raw: {#{inspect(op.raw_type)}, params}"
+              op.multipart -> "multipart: params"
+              true -> "body: params"
+            end
+        ),
         if(op.idempotent, do: "idempotent: true, extra: [:idempotency_key]"),
         if(not op.auth, do: "auth: false")
       ]

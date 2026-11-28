@@ -2,7 +2,7 @@
 
 defmodule BillionSend.Agent do
   @moduledoc """
-  Operations on agent.
+  Operations on agent. See also `BillionSend.Agent.Billing`.
   """
   @doc """
   Send the claim link again.
@@ -71,6 +71,103 @@ defmodule BillionSend.Agent do
   @spec status!(BillionSend.Client.t(), keyword()) :: term()
   def status!(client, opts \\ []) do
     BillionSend.Client.unwrap!(status(client, opts))
+  end
+end
+
+defmodule BillionSend.Agent.Billing do
+  @moduledoc """
+  Operations on agent billing.
+  """
+  @doc """
+  Get the account's plan and what it owes.
+
+  BillionSend extension, for an account an agent signed up for and nobody has claimed. The plan it has, the plans it can buy and their prices, the invoice that is due (pay it with `POST /agent/billing/invoice`; the plan is canceled 3 days after its due date if it is still unpaid) and the latest payments. A claimed account answers 409 `already_claimed`: it pays in the dashboard.
+
+  `GET /agent/billing`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec get(BillionSend.Client.t(), keyword()) :: {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def get(client, opts \\ []) do
+    BillionSend.Client.call(client, "GET", "/agent/billing", opts, [])
+  end
+
+  @doc "Like `get/2`, but returns the answer or raises."
+  @spec get!(BillionSend.Client.t(), keyword()) :: term()
+  def get!(client, opts \\ []) do
+    BillionSend.Client.unwrap!(get(client, opts))
+  end
+
+  @doc """
+  End the plan when the paid period ends.
+
+  BillionSend extension, for an unclaimed account. Ends the plan when the period already paid for ends; nothing is refunded and nothing stops before then. `cancel: false` takes it back.
+
+  `POST /agent/billing/cancel`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec cancel(BillionSend.Client.t(), map() | list() | nil, keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def cancel(client, params \\ nil, opts \\ []) do
+    {params, opts} = BillionSend.Client.optional_body(params, opts, true)
+    BillionSend.Client.call(client, "POST", "/agent/billing/cancel", opts, body: params)
+  end
+
+  @doc "Like `cancel/3`, but returns the answer or raises."
+  @spec cancel!(BillionSend.Client.t(), map() | list() | nil, keyword()) :: term()
+  def cancel!(client, params \\ nil, opts \\ []) do
+    BillionSend.Client.unwrap!(cancel(client, params, opts))
+  end
+
+  @doc """
+  Pay the invoice that is due.
+
+  BillionSend extension, for an unclaimed account. Pays the oldest open invoice of the plan (`payment_due` in `GET /agent/billing`) for exactly what it still owes. An invoice left unpaid 3 days past its due date cancels the plan. The payment is a machine payment (https://mpp.dev): without a credential the answer is HTTP 402 with a `WWW-Authenticate: Payment` challenge; pay it (a card through Stripe's Link wallet, or a stablecoin) and repeat the request with the credential in the `Payment-Authorization` header (the `Authorization` header stays your API key). A card payment needs a person to approve it in the Link wallet; a stablecoin payment needs no one (Stripe opens it to US accounts, outside New York, and by request elsewhere).
+
+  `POST /agent/billing/invoice`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec pay_invoice(BillionSend.Client.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def pay_invoice(client, opts \\ []) do
+    BillionSend.Client.call(client, "POST", "/agent/billing/invoice", opts, [])
+  end
+
+  @doc "Like `pay_invoice/2`, but returns the answer or raises."
+  @spec pay_invoice!(BillionSend.Client.t(), keyword()) :: term()
+  def pay_invoice!(client, opts \\ []) do
+    BillionSend.Client.unwrap!(pay_invoice(client, opts))
+  end
+
+  @doc """
+  Buy a plan.
+
+  BillionSend extension, for an unclaimed account. Buys the plan at the price `GET /agent/billing` lists; once it is applied the account takes the plan's limits and sends from its shared-domain inbox, with no checkout page and no person (a stablecoin payment needs no one at all). The plan is billed by invoice: each period's invoice is due 7 days after it opens, and `POST /agent/billing/invoice` pays it. Overage is off, so sending stops at the plan's included volume. The payment is a machine payment (https://mpp.dev): without a credential the answer is HTTP 402 with a `WWW-Authenticate: Payment` challenge; pay it (a card through Stripe's Link wallet, or a stablecoin) and repeat the request with the credential in the `Payment-Authorization` header (the `Authorization` header stays your API key). A card payment needs a person to approve it in the Link wallet; a stablecoin payment needs no one (Stripe opens it to US accounts, outside New York, and by request elsewhere).
+
+  `POST /agent/billing/plan`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec subscribe(BillionSend.Client.t(), map() | list() | nil, keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def subscribe(client, params, opts \\ []) do
+    BillionSend.Client.call(client, "POST", "/agent/billing/plan", opts, body: params)
+  end
+
+  @doc "Like `subscribe/3`, but returns the answer or raises."
+  @spec subscribe!(BillionSend.Client.t(), map() | list() | nil, keyword()) :: term()
+  def subscribe!(client, params, opts \\ []) do
+    BillionSend.Client.unwrap!(subscribe(client, params, opts))
   end
 end
 
@@ -681,6 +778,37 @@ defmodule BillionSend.Automations.Runs do
   end
 
   @doc """
+  Retry every run that failed on our side.
+
+  BillionSend extension. Retries every run of the automation that failed with an internal error within the last `days` (all of them without it), each from where it stood.
+
+  `POST /automations/{id}/runs/retry-failed`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec retry_failed(BillionSend.Client.t(), String.t(), map() | list() | nil, keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def retry_failed(client, id, params \\ nil, opts \\ []) do
+    {params, opts} = BillionSend.Client.optional_body(params, opts, true)
+
+    BillionSend.Client.call(
+      client,
+      "POST",
+      "/automations/#{BillionSend.Client.encode_path(id)}/runs/retry-failed",
+      opts,
+      body: params
+    )
+  end
+
+  @doc "Like `retry_failed/4`, but returns the answer or raises."
+  @spec retry_failed!(BillionSend.Client.t(), String.t(), map() | list() | nil, keyword()) :: term()
+  def retry_failed!(client, id, params \\ nil, opts \\ []) do
+    BillionSend.Client.unwrap!(retry_failed(client, id, params, opts))
+  end
+
+  @doc """
   Retrieve a run of an automation.
 
   The run with every step of its automation's version: the steps that ran in the order they ran, with their output and error, then the rest as pending (still reachable) or skipped.
@@ -736,6 +864,283 @@ defmodule BillionSend.Automations.Runs do
   @spec cancel!(BillionSend.Client.t(), String.t(), String.t(), keyword()) :: term()
   def cancel!(client, id, run_id, opts \\ []) do
     BillionSend.Client.unwrap!(cancel(client, id, run_id, opts))
+  end
+
+  @doc """
+  Retry a run that failed on our side.
+
+  BillionSend extension. Retries one run that failed with an internal error: it goes on from where it stood and the steps it finished are not run again. A run that failed for any other reason, or is not failed, answers 409.
+
+  `POST /automations/{id}/runs/{run_id}/retry`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec retry(BillionSend.Client.t(), String.t(), String.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def retry(client, id, run_id, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "POST",
+      "/automations/#{BillionSend.Client.encode_path(id)}/runs/#{BillionSend.Client.encode_path(run_id)}/retry",
+      opts,
+      []
+    )
+  end
+
+  @doc "Like `retry/4`, but returns the answer or raises."
+  @spec retry!(BillionSend.Client.t(), String.t(), String.t(), keyword()) :: term()
+  def retry!(client, id, run_id, opts \\ []) do
+    BillionSend.Client.unwrap!(retry(client, id, run_id, opts))
+  end
+end
+
+defmodule BillionSend.Billing do
+  @moduledoc """
+  Operations on billing. See also `BillionSend.Billing.Addons`, `BillionSend.Billing.Invoices`, `BillionSend.Billing.Overage`, `BillionSend.Billing.Plan`, `BillionSend.Billing.Plans`, `BillionSend.Billing.Portal`, `BillionSend.Billing.Subscription`.
+  """
+  @doc """
+  Get the plan and billing period.
+
+  The team's plan, how it bills, the period it renews at, a scheduled move or cancellation, and whether overage is on.
+
+  `GET /billing`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec get(BillionSend.Client.t(), keyword()) :: {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def get(client, opts \\ []) do
+    BillionSend.Client.call(client, "GET", "/billing", opts, [])
+  end
+
+  @doc "Like `get/2`, but returns the answer or raises."
+  @spec get!(BillionSend.Client.t(), keyword()) :: term()
+  def get!(client, opts \\ []) do
+    BillionSend.Client.unwrap!(get(client, opts))
+  end
+end
+
+defmodule BillionSend.Billing.Addons do
+  @moduledoc """
+  Operations on billing addons.
+  """
+  @doc """
+  Set the number of add-on packs.
+
+  Sets how many units of one add-on the subscription holds: packs of ten sending domains (`domains`), packs of ten inboxes (`inboxes`), or single dedicated IPs (`dedicated_ips`, Scale plan only, at most 10); 0 removes them. More is charged at once, prorated, and applies when paid (`payment_required` hands back the invoice page when the bank declines); fewer applies at once. Needs a live subscription and the owner or admin role; buying waits out a hold, like moving up a plan.
+
+  `PUT /billing/addons`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec set(BillionSend.Client.t(), map() | list() | nil, keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def set(client, params, opts \\ []) do
+    BillionSend.Client.call(client, "PUT", "/billing/addons", opts, body: params)
+  end
+
+  @doc "Like `set/3`, but returns the answer or raises."
+  @spec set!(BillionSend.Client.t(), map() | list() | nil, keyword()) :: term()
+  def set!(client, params, opts \\ []) do
+    BillionSend.Client.unwrap!(set(client, params, opts))
+  end
+end
+
+defmodule BillionSend.Billing.Invoices do
+  @moduledoc """
+  Operations on billing invoices.
+  """
+  @doc """
+  List invoices.
+
+  The team's invoices, newest first, with the hosted page and the PDF of each. Needs the owner or admin role.
+
+  `GET /billing/invoices`
+
+  Options:
+
+    * `:limit` - query `limit`
+    * `:after` - query `after`
+    * `:extra_headers`, `:timeout`
+  """
+  @spec list(BillionSend.Client.t(), keyword()) :: {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def list(client, opts \\ []) do
+    BillionSend.Client.call(client, "GET", "/billing/invoices", opts,
+      query: [{"limit", :limit}, {"after", :after}]
+    )
+  end
+
+  @doc "Like `list/2`, but returns the answer or raises."
+  @spec list!(BillionSend.Client.t(), keyword()) :: term()
+  def list!(client, opts \\ []) do
+    BillionSend.Client.unwrap!(list(client, opts))
+  end
+end
+
+defmodule BillionSend.Billing.Overage do
+  @moduledoc """
+  Operations on billing overage.
+  """
+  @doc """
+  Switch overage on or off.
+
+  Overage bills the emails sent past the plan's included volume instead of refusing them. It needs a live monthly subscription. Needs the owner or admin role.
+
+  `PUT /billing/overage`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec set(BillionSend.Client.t(), map() | list() | nil, keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def set(client, params, opts \\ []) do
+    BillionSend.Client.call(client, "PUT", "/billing/overage", opts, body: params)
+  end
+
+  @doc "Like `set/3`, but returns the answer or raises."
+  @spec set!(BillionSend.Client.t(), map() | list() | nil, keyword()) :: term()
+  def set!(client, params, opts \\ []) do
+    BillionSend.Client.unwrap!(set(client, params, opts))
+  end
+end
+
+defmodule BillionSend.Billing.Plan do
+  @moduledoc """
+  Operations on billing plan.
+  """
+  @doc """
+  Change the plan.
+
+  Moves the team to another plan or billing interval. With no live subscription the answer is a Checkout page to pay at (`checkout_required`); with one, a move up is charged at once and applies when paid, and a move down applies when the paid period ends. Needs the owner or admin role.
+
+  `POST /billing/plan`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec change(BillionSend.Client.t(), map() | list() | nil, keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def change(client, params, opts \\ []) do
+    BillionSend.Client.call(client, "POST", "/billing/plan", opts, body: params)
+  end
+
+  @doc "Like `change/3`, but returns the answer or raises."
+  @spec change!(BillionSend.Client.t(), map() | list() | nil, keyword()) :: term()
+  def change!(client, params, opts \\ []) do
+    BillionSend.Client.unwrap!(change(client, params, opts))
+  end
+end
+
+defmodule BillionSend.Billing.Plans do
+  @moduledoc """
+  Operations on billing plans.
+  """
+  @doc """
+  List the plans.
+
+  The plans a team can be on, cheapest first, with what each includes and costs.
+
+  `GET /billing/plans`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec list(BillionSend.Client.t(), keyword()) :: {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def list(client, opts \\ []) do
+    BillionSend.Client.call(client, "GET", "/billing/plans", opts, [])
+  end
+
+  @doc "Like `list/2`, but returns the answer or raises."
+  @spec list!(BillionSend.Client.t(), keyword()) :: term()
+  def list!(client, opts \\ []) do
+    BillionSend.Client.unwrap!(list(client, opts))
+  end
+end
+
+defmodule BillionSend.Billing.Portal do
+  @moduledoc """
+  Operations on billing portal.
+  """
+  @doc """
+  Open the billing portal.
+
+  A short-lived link to Stripe's customer portal, where the card and the billing details change. Needs the owner or admin role.
+
+  `POST /billing/portal`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec create(BillionSend.Client.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def create(client, opts \\ []) do
+    BillionSend.Client.call(client, "POST", "/billing/portal", opts, [])
+  end
+
+  @doc "Like `create/2`, but returns the answer or raises."
+  @spec create!(BillionSend.Client.t(), keyword()) :: term()
+  def create!(client, opts \\ []) do
+    BillionSend.Client.unwrap!(create(client, opts))
+  end
+end
+
+defmodule BillionSend.Billing.Subscription do
+  @moduledoc """
+  Operations on billing subscription.
+  """
+  @doc """
+  Cancel at the end of the period.
+
+  Ends the subscription when its last paid period ends; the plan stays until then. Needs the owner or admin role.
+
+  `POST /billing/cancel`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec cancel(BillionSend.Client.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def cancel(client, opts \\ []) do
+    BillionSend.Client.call(client, "POST", "/billing/cancel", opts, [])
+  end
+
+  @doc "Like `cancel/2`, but returns the answer or raises."
+  @spec cancel!(BillionSend.Client.t(), keyword()) :: term()
+  def cancel!(client, opts \\ []) do
+    BillionSend.Client.unwrap!(cancel(client, opts))
+  end
+
+  @doc """
+  Take a cancellation back.
+
+  Takes a scheduled cancellation back: the subscription keeps renewing. Needs the owner or admin role.
+
+  `POST /billing/resume`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec resume(BillionSend.Client.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def resume(client, opts \\ []) do
+    BillionSend.Client.call(client, "POST", "/billing/resume", opts, [])
+  end
+
+  @doc "Like `resume/2`, but returns the answer or raises."
+  @spec resume!(BillionSend.Client.t(), keyword()) :: term()
+  def resume!(client, opts \\ []) do
+    BillionSend.Client.unwrap!(resume(client, opts))
   end
 end
 
@@ -1318,6 +1723,35 @@ defmodule BillionSend.Broadcasts do
   end
 
   @doc """
+  Pause a sending broadcast.
+
+  BillionSend extension. Stops a broadcast that is sending: rows not yet handed to SES wait, and `POST /broadcasts/{id}/resume` goes on. A broadcast that is not sending answers 400.
+
+  `POST /broadcasts/{id}/pause`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec pause(BillionSend.Client.t(), String.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def pause(client, id, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "POST",
+      "/broadcasts/#{BillionSend.Client.encode_path(id)}/pause",
+      opts,
+      []
+    )
+  end
+
+  @doc "Like `pause/3`, but returns the answer or raises."
+  @spec pause!(BillionSend.Client.t(), String.t(), keyword()) :: term()
+  def pause!(client, id, opts \\ []) do
+    BillionSend.Client.unwrap!(pause(client, id, opts))
+  end
+
+  @doc """
   List broadcast recipients.
 
   The recipients of a broadcast that had one outcome: `type` (required) is sent, delivered, opened, clicked, bounced, complained, unsubscribed or suppressed. `email` narrows to one address; `bounce_type` (permanent, transient or undetermined) narrows bounces. Read from the delivery records, newest recipient first. Newest first, with cursor pagination: `after` takes the last id of a page and pages toward older items, `before` takes the first id and pages back toward newer ones.
@@ -1378,6 +1812,35 @@ defmodule BillionSend.Broadcasts do
   end
 
   @doc """
+  Resume a paused broadcast.
+
+  BillionSend extension. Goes on with a broadcast the team paused or the bounce check stopped (which also lets go what a failed first-send review held). A pause BillionSend set is lifted only by BillionSend.
+
+  `POST /broadcasts/{id}/resume`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec resume(BillionSend.Client.t(), String.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def resume(client, id, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "POST",
+      "/broadcasts/#{BillionSend.Client.encode_path(id)}/resume",
+      opts,
+      []
+    )
+  end
+
+  @doc "Like `resume/3`, but returns the answer or raises."
+  @spec resume!(BillionSend.Client.t(), String.t(), keyword()) :: term()
+  def resume!(client, id, opts \\ []) do
+    BillionSend.Client.unwrap!(resume(client, id, opts))
+  end
+
+  @doc """
   Send a broadcast.
 
   `POST /broadcasts/{id}/send`
@@ -1404,6 +1867,64 @@ defmodule BillionSend.Broadcasts do
   @spec send!(BillionSend.Client.t(), String.t(), map() | list() | nil, keyword()) :: term()
   def send!(client, id, params \\ nil, opts \\ []) do
     BillionSend.Client.unwrap!(send(client, id, params, opts))
+  end
+
+  @doc """
+  Send a test of a broadcast.
+
+  BillionSend extension. Sends the broadcast's current content, rendered the way the fan-out renders it (merge fields, preheader, the default unsubscribe footer), to the person behind the key or token, with the subject marked as a test. A real email through the plan's quota; a team may send ten tests an hour.
+
+  `POST /broadcasts/{id}/test`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec test(BillionSend.Client.t(), String.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def test(client, id, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "POST",
+      "/broadcasts/#{BillionSend.Client.encode_path(id)}/test",
+      opts,
+      []
+    )
+  end
+
+  @doc "Like `test/3`, but returns the answer or raises."
+  @spec test!(BillionSend.Client.t(), String.t(), keyword()) :: term()
+  def test!(client, id, opts \\ []) do
+    BillionSend.Client.unwrap!(test(client, id, opts))
+  end
+
+  @doc """
+  Withdraw a schedule.
+
+  BillionSend extension. Turns a scheduled broadcast back into a draft to edit it, and deletes the job that was waiting for its time. Only while its time has not come; a broadcast of a group changes only through its group.
+
+  `POST /broadcasts/{id}/unschedule`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec unschedule(BillionSend.Client.t(), String.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def unschedule(client, id, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "POST",
+      "/broadcasts/#{BillionSend.Client.encode_path(id)}/unschedule",
+      opts,
+      []
+    )
+  end
+
+  @doc "Like `unschedule/3`, but returns the answer or raises."
+  @spec unschedule!(BillionSend.Client.t(), String.t(), keyword()) :: term()
+  def unschedule!(client, id, opts \\ []) do
+    BillionSend.Client.unwrap!(unschedule(client, id, opts))
   end
 end
 
@@ -1562,7 +2083,7 @@ end
 
 defmodule BillionSend.Contacts do
   @moduledoc """
-  Operations on contacts. See also `BillionSend.Contacts.Batch`, `BillionSend.Contacts.Imports`, `BillionSend.Contacts.Segments`, `BillionSend.Contacts.Topics`.
+  Operations on contacts. See also `BillionSend.Contacts.Batch`, `BillionSend.Contacts.Imports`, `BillionSend.Contacts.Segments`, `BillionSend.Contacts.Topics`, `BillionSend.Contacts.Unreachable`.
   """
   @doc """
   List contacts.
@@ -2117,6 +2638,34 @@ defmodule BillionSend.Contacts.Topics do
   end
 end
 
+defmodule BillionSend.Contacts.Unreachable do
+  @moduledoc """
+  Operations on contacts unreachable.
+  """
+  @doc """
+  Delete the contacts your mail never reaches.
+
+  Deletes every contact that is unsubscribed from the whole team or covered by a suppression (a hard bounce, a complaint, a manual or invalid-address entry, or an entry for its domain), as a background job in batches. The opt-outs and suppressions stay, so importing the same addresses again is blocked the same; it makes room under the plan's contact limit. A contact that opted out of one sending domain only still receives mail from your other domains and is kept. `pending` says whether batches are left to finish in the background.
+
+  `POST /contacts/unreachable/delete`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec remove(BillionSend.Client.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def remove(client, opts \\ []) do
+    BillionSend.Client.call(client, "POST", "/contacts/unreachable/delete", opts, [])
+  end
+
+  @doc "Like `remove/2`, but returns the answer or raises."
+  @spec remove!(BillionSend.Client.t(), keyword()) :: term()
+  def remove!(client, opts \\ []) do
+    BillionSend.Client.unwrap!(remove(client, opts))
+  end
+end
+
 defmodule BillionSend.Deliverability do
   @moduledoc """
   Operations on deliverability.
@@ -2146,7 +2695,7 @@ end
 
 defmodule BillionSend.Domains do
   @moduledoc """
-  Operations on domains. See also `BillionSend.Domains.Claims`, `BillionSend.Domains.UnsubscribePage`.
+  Operations on domains. See also `BillionSend.Domains.Claims`, `BillionSend.Domains.Forge`, `BillionSend.Domains.UnsubscribePage`.
   """
   @doc """
   List domains.
@@ -2293,7 +2842,38 @@ defmodule BillionSend.Domains do
   end
 
   @doc """
+  Set up the domain's DNS in one step.
+
+  BillionSend extension: finds the DNS provider the domain's zone is on (Domain Connect) and, when it applies BillionSend's records, returns the link to its confirmation page; the provider writes the DKIM, MAIL FROM and, when the domain receives, MX records once the person confirms there. When it can't (the provider offers no Domain Connect, hasn't taken BillionSend's template, or can't be reached), supported is false and the records of GET /domains/{id} are added by hand as before. Nothing is written by this call, and DMARC is never part of it.
+
+  `GET /domains/{id}/connect`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec connect(BillionSend.Client.t(), String.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def connect(client, id, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "GET",
+      "/domains/#{BillionSend.Client.encode_path(id)}/connect",
+      opts,
+      []
+    )
+  end
+
+  @doc "Like `connect/3`, but returns the answer or raises."
+  @spec connect!(BillionSend.Client.t(), String.t(), keyword()) :: term()
+  def connect!(client, id, opts \\ []) do
+    BillionSend.Client.unwrap!(connect(client, id, opts))
+  end
+
+  @doc """
   Verify a domain.
+
+  The body is optional. `{ "scope": ["forge"] }` asks to check only the Forge records; no domain has Forge enabled, so it answers 409 forge_not_enabled.
 
   `POST /domains/{id}/verify`
 
@@ -2301,22 +2881,24 @@ defmodule BillionSend.Domains do
 
     * `:extra_headers`, `:timeout`
   """
-  @spec verify(BillionSend.Client.t(), String.t(), keyword()) ::
+  @spec verify(BillionSend.Client.t(), String.t(), map() | list() | nil, keyword()) ::
           {:ok, term()} | {:error, BillionSend.Errors.t()}
-  def verify(client, id, opts \\ []) do
+  def verify(client, id, params \\ nil, opts \\ []) do
+    {params, opts} = BillionSend.Client.optional_body(params, opts, true)
+
     BillionSend.Client.call(
       client,
       "POST",
       "/domains/#{BillionSend.Client.encode_path(id)}/verify",
       opts,
-      []
+      body: params
     )
   end
 
-  @doc "Like `verify/3`, but returns the answer or raises."
-  @spec verify!(BillionSend.Client.t(), String.t(), keyword()) :: term()
-  def verify!(client, id, opts \\ []) do
-    BillionSend.Client.unwrap!(verify(client, id, opts))
+  @doc "Like `verify/4`, but returns the answer or raises."
+  @spec verify!(BillionSend.Client.t(), String.t(), map() | list() | nil, keyword()) :: term()
+  def verify!(client, id, params \\ nil, opts \\ []) do
+    BillionSend.Client.unwrap!(verify(client, id, params, opts))
   end
 end
 
@@ -2403,6 +2985,42 @@ defmodule BillionSend.Domains.Claims do
   @spec verify!(BillionSend.Client.t(), String.t(), keyword()) :: term()
   def verify!(client, id, opts \\ []) do
     BillionSend.Client.unwrap!(verify(client, id, opts))
+  end
+end
+
+defmodule BillionSend.Domains.Forge do
+  @moduledoc """
+  Operations on domains forge.
+  """
+  @doc """
+  Enable Forge on a domain.
+
+  The body `{ custom_return_path }` is optional. Forge would move a domain's sending and receiving onto a separate mail infrastructure; BillionSend sends through SES and receives on its own mail servers, so there is nothing to move a domain onto and this always answers 422 forge_unavailable.
+
+  `POST /domains/{id}/forge`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec enable(BillionSend.Client.t(), String.t(), map() | list() | nil, keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def enable(client, id, params \\ nil, opts \\ []) do
+    {params, opts} = BillionSend.Client.optional_body(params, opts, true)
+
+    BillionSend.Client.call(
+      client,
+      "POST",
+      "/domains/#{BillionSend.Client.encode_path(id)}/forge",
+      opts,
+      body: params
+    )
+  end
+
+  @doc "Like `enable/4`, but returns the answer or raises."
+  @spec enable!(BillionSend.Client.t(), String.t(), map() | list() | nil, keyword()) :: term()
+  def enable!(client, id, params \\ nil, opts \\ []) do
+    BillionSend.Client.unwrap!(enable(client, id, params, opts))
   end
 end
 
@@ -3038,6 +3656,8 @@ defmodule BillionSend.Emails.Receiving do
     * `:before` - query `before`
     * `:wait` - query `wait`
     * `:since` - query `since`
+    * `:start_date` - query `start_date`
+    * `:end_date` - query `end_date`
     * `:inbox_id` - query `inbox_id`
     * `:to` - query `to`
     * `:from` - query `from`
@@ -3056,6 +3676,8 @@ defmodule BillionSend.Emails.Receiving do
         {"before", :before},
         {"wait", :wait},
         {"since", :since},
+        {"start_date", :start_date},
+        {"end_date", :end_date},
         {"inbox_id", :inbox_id},
         {"to", :to},
         {"from", :from},
@@ -3334,7 +3956,7 @@ end
 
 defmodule BillionSend.Events do
   @moduledoc """
-  Operations on events.
+  Operations on events. See also `BillionSend.Events.Inbox`.
   """
   import Kernel, except: [send: 2]
 
@@ -3523,9 +4145,123 @@ defmodule BillionSend.Events do
   end
 end
 
+defmodule BillionSend.Events.Inbox do
+  @moduledoc """
+  Operations on events inbox.
+  """
+  @doc """
+  Replay every dead event.
+
+  BillionSend extension. Sends every dead event of the last 14 days (the inbox's window) back to the matcher.
+
+  `POST /events/inbox/replay-dead`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec replay_dead(BillionSend.Client.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def replay_dead(client, opts \\ []) do
+    BillionSend.Client.call(client, "POST", "/events/inbox/replay-dead", opts, [])
+  end
+
+  @doc "Like `replay_dead/2`, but returns the answer or raises."
+  @spec replay_dead!(BillionSend.Client.t(), keyword()) :: term()
+  def replay_dead!(client, opts \\ []) do
+    BillionSend.Client.unwrap!(replay_dead(client, opts))
+  end
+
+  @doc """
+  Replay one event the matcher gave up on.
+
+  BillionSend extension. Sends one dead or dropped event of the automation event inbox back to the matcher, which starts or wakes the runs that listen for it. Any other event answers 409.
+
+  `POST /events/inbox/{id}/replay`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec replay(BillionSend.Client.t(), String.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def replay(client, id, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "POST",
+      "/events/inbox/#{BillionSend.Client.encode_path(id)}/replay",
+      opts,
+      []
+    )
+  end
+
+  @doc "Like `replay/3`, but returns the answer or raises."
+  @spec replay!(BillionSend.Client.t(), String.t(), keyword()) :: term()
+  def replay!(client, id, opts \\ []) do
+    BillionSend.Client.unwrap!(replay(client, id, opts))
+  end
+end
+
+defmodule BillionSend.Exports do
+  @moduledoc """
+  Operations on exports.
+  """
+  @doc """
+  Create an export.
+
+  Asks for one of the dashboard's CSV exports (contacts, opt-outs, suppressions, emails, logs, domains, API keys, automations, broadcast recipients, the audit log). The answer carries the link that downloads it for an hour; the file is read from the live data when the link is opened. Which resources a key may export follows the dashboard's roles. A team may have 20 exports open at once.
+
+  `POST /exports`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec create(BillionSend.Client.t(), map() | list() | nil, keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def create(client, params, opts \\ []) do
+    BillionSend.Client.call(client, "POST", "/exports", opts, body: params)
+  end
+
+  @doc "Like `create/3`, but returns the answer or raises."
+  @spec create!(BillionSend.Client.t(), map() | list() | nil, keyword()) :: term()
+  def create!(client, params, opts \\ []) do
+    BillionSend.Client.unwrap!(create(client, params, opts))
+  end
+
+  @doc """
+  Get an export.
+
+  The export's state and, while it is ready, the link that downloads it.
+
+  `GET /exports/{id}`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec get(BillionSend.Client.t(), String.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def get(client, id, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "GET",
+      "/exports/#{BillionSend.Client.encode_path(id)}",
+      opts,
+      []
+    )
+  end
+
+  @doc "Like `get/3`, but returns the answer or raises."
+  @spec get!(BillionSend.Client.t(), String.t(), keyword()) :: term()
+  def get!(client, id, opts \\ []) do
+    BillionSend.Client.unwrap!(get(client, id, opts))
+  end
+end
+
 defmodule BillionSend.Inboxes do
   @moduledoc """
-  Operations on inboxes. See also `BillionSend.Inboxes.Agent`, `BillionSend.Inboxes.Codes`, `BillionSend.Inboxes.Drafts`, `BillionSend.Inboxes.Events`, `BillionSend.Inboxes.Labels`, `BillionSend.Inboxes.Quarantine`, `BillionSend.Inboxes.Safety`, `BillionSend.Inboxes.Threads`.
+  Operations on inboxes. See also `BillionSend.Inboxes.Agent`, `BillionSend.Inboxes.Codes`, `BillionSend.Inboxes.Drafts`, `BillionSend.Inboxes.Events`, `BillionSend.Inboxes.Filters`, `BillionSend.Inboxes.ForwardAddresses`, `BillionSend.Inboxes.Labels`, `BillionSend.Inboxes.Messages`, `BillionSend.Inboxes.Quarantine`, `BillionSend.Inboxes.Safety`, `BillionSend.Inboxes.Threads`, `BillionSend.Inboxes.Webhook`.
   """
   @doc """
   List inboxes.
@@ -3628,7 +4364,7 @@ defmodule BillionSend.Inboxes do
   @doc """
   Update an inbox.
 
-  Its name or from_name; BillionSend extension: expires_in, a new lifetime counted from now. On a shared-domain inbox a new from_name is reviewed first (503 while that review is unavailable). Returns the full inbox.
+  Its name or from_name; BillionSend extensions: expires_in, a new lifetime counted from now, signature, added to everything the inbox sends, and deactivate_at, which stops the inbox taking and sending mail without deleting it. On a shared-domain inbox a new from_name is reviewed first (503 while that review is unavailable). Returns the full inbox.
 
   `PATCH /inboxes/{inbox_id}`
 
@@ -3727,7 +4463,7 @@ defmodule BillionSend.Inboxes.Agent do
   @doc """
   Get agent settings.
 
-  The instructions, tone and allowed actions saved for this inbox's agent; empty until a first update. BillionSend stores these settings and runs no agent of its own: your own agent reads them (an inbox-scoped key can read its inbox's) and acts on the inbox through the API or MCP.
+  The instructions, tone and allowed actions saved for this inbox's agent; empty until a first update. With actions switched on, the inbox's built-in agent reads each message delivered into it (not spam, not held, not marked suspicious) and, under these instructions and tone, does only those actions: draft a reply or a forward, put existing labels on the thread, give it to a team member, or file it under spam, archive or trash. It never sends: a draft waits for a person or your own agent, which can also read these settings (an inbox-scoped key can read its inbox's). A forward draft goes only to team members, owner addresses or addresses written in the instructions. Turns are capped per inbox and per team each UTC day by plan; past a cap the message stays as it arrived. Every action is in the inbox activity as the agent, and a webhook it causes carries `source: agent`.
 
   `GET /inboxes/{inbox_id}/agent`
 
@@ -3756,7 +4492,7 @@ defmodule BillionSend.Inboxes.Agent do
   @doc """
   Update agent settings.
 
-  Saves the instructions, tone and allowed actions of this inbox's agent. Send at least one field; a field left out keeps its value, `null` clears instructions or tone, and `actions` replaces the list. BillionSend stores these settings and runs no agent of its own: your own agent reads them (an inbox-scoped key can read its inbox's) and acts on the inbox through the API or MCP. Needs a developer role; an inbox-scoped key cannot change them.
+  Saves the instructions, tone and allowed actions of this inbox's agent. Send at least one field; a field left out keeps its value, `null` clears instructions or tone, and `actions` replaces the list. With actions switched on, the inbox's built-in agent reads each message delivered into it (not spam, not held, not marked suspicious) and, under these instructions and tone, does only those actions: draft a reply or a forward, put existing labels on the thread, give it to a team member, or file it under spam, archive or trash. It never sends: a draft waits for a person or your own agent, which can also read these settings (an inbox-scoped key can read its inbox's). A forward draft goes only to team members, owner addresses or addresses written in the instructions. Turns are capped per inbox and per team each UTC day by plan; past a cap the message stays as it arrived. Every action is in the inbox activity as the agent, and a webhook it causes carries `source: agent`. Needs a developer role; an inbox-scoped key cannot change them.
 
   `PATCH /inboxes/{inbox_id}/agent`
 
@@ -4147,6 +4883,161 @@ defmodule BillionSend.Inboxes.Events do
   end
 end
 
+defmodule BillionSend.Inboxes.Filters do
+  @moduledoc """
+  Operations on inboxes filters.
+  """
+  @doc """
+  Set an inbox's receiving filters.
+
+  BillionSend extension: the three filters of what the inbox receives, each one of the dashboard's choices or null for none: reject mail at or above a spam score, strip attachments over a size (MB), and how long the raw message is kept (days). Replaces all three. Needs the owner, admin or developer role.
+
+  `PUT /inboxes/{inbox_id}/filters`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec set(BillionSend.Client.t(), String.t(), map() | list() | nil, keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def set(client, inbox_id, params, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "PUT",
+      "/inboxes/#{BillionSend.Client.encode_path(inbox_id)}/filters",
+      opts,
+      body: params
+    )
+  end
+
+  @doc "Like `set/4`, but returns the answer or raises."
+  @spec set!(BillionSend.Client.t(), String.t(), map() | list() | nil, keyword()) :: term()
+  def set!(client, inbox_id, params, opts \\ []) do
+    BillionSend.Client.unwrap!(set(client, inbox_id, params, opts))
+  end
+end
+
+defmodule BillionSend.Inboxes.ForwardAddresses do
+  @moduledoc """
+  Operations on inboxes forward addresses.
+  """
+  @doc """
+  List forward addresses.
+
+  BillionSend extension: the addresses outside the team the inbox may forward to, confirmed or waiting for their person's confirmation.
+
+  `GET /inboxes/{inbox_id}/forward-addresses`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec list(BillionSend.Client.t(), String.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def list(client, inbox_id, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "GET",
+      "/inboxes/#{BillionSend.Client.encode_path(inbox_id)}/forward-addresses",
+      opts,
+      []
+    )
+  end
+
+  @doc "Like `list/3`, but returns the answer or raises."
+  @spec list!(BillionSend.Client.t(), String.t(), keyword()) :: term()
+  def list!(client, inbox_id, opts \\ []) do
+    BillionSend.Client.unwrap!(list(client, inbox_id, opts))
+  end
+
+  @doc """
+  Add a forward address.
+
+  BillionSend extension: adds an address outside the team and emails it a confirmation link. Nothing is forwarded to it, and forward_to cannot name it, until its person follows the link; following it adds the address to forward_to. An inbox holds up to 5; a team adds up to 20 an hour. Every copy forwarded counts as a sent email in the team's quota. Needs the owner, admin or developer role, or a full access team key.
+
+  `POST /inboxes/{inbox_id}/forward-addresses`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec create(BillionSend.Client.t(), String.t(), map() | list() | nil, keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def create(client, inbox_id, params, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "POST",
+      "/inboxes/#{BillionSend.Client.encode_path(inbox_id)}/forward-addresses",
+      opts,
+      body: params
+    )
+  end
+
+  @doc "Like `create/4`, but returns the answer or raises."
+  @spec create!(BillionSend.Client.t(), String.t(), map() | list() | nil, keyword()) :: term()
+  def create!(client, inbox_id, params, opts \\ []) do
+    BillionSend.Client.unwrap!(create(client, inbox_id, params, opts))
+  end
+
+  @doc """
+  Remove a forward address.
+
+  BillionSend extension: also takes it out of the inbox's forward_to, so nothing is forwarded to it again. Needs the owner, admin or developer role, or a full access team key.
+
+  `DELETE /inboxes/{inbox_id}/forward-addresses/{address_id}`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec delete(BillionSend.Client.t(), String.t(), String.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def delete(client, inbox_id, address_id, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "DELETE",
+      "/inboxes/#{BillionSend.Client.encode_path(inbox_id)}/forward-addresses/#{BillionSend.Client.encode_path(address_id)}",
+      opts,
+      []
+    )
+  end
+
+  @doc "Like `delete/4`, but returns the answer or raises."
+  @spec delete!(BillionSend.Client.t(), String.t(), String.t(), keyword()) :: term()
+  def delete!(client, inbox_id, address_id, opts \\ []) do
+    BillionSend.Client.unwrap!(delete(client, inbox_id, address_id, opts))
+  end
+
+  @doc """
+  Send the confirmation email again.
+
+  BillionSend extension: mails the link again to an address still waiting, at most 5 times in all and 2 minutes apart.
+
+  `POST /inboxes/{inbox_id}/forward-addresses/{address_id}/confirmation`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec send_confirmation(BillionSend.Client.t(), String.t(), String.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def send_confirmation(client, inbox_id, address_id, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "POST",
+      "/inboxes/#{BillionSend.Client.encode_path(inbox_id)}/forward-addresses/#{BillionSend.Client.encode_path(address_id)}/confirmation",
+      opts,
+      []
+    )
+  end
+
+  @doc "Like `send_confirmation/4`, but returns the answer or raises."
+  @spec send_confirmation!(BillionSend.Client.t(), String.t(), String.t(), keyword()) :: term()
+  def send_confirmation!(client, inbox_id, address_id, opts \\ []) do
+    BillionSend.Client.unwrap!(send_confirmation(client, inbox_id, address_id, opts))
+  end
+end
+
 defmodule BillionSend.Inboxes.Labels do
   @moduledoc """
   Operations on inboxes labels.
@@ -4266,6 +5157,47 @@ defmodule BillionSend.Inboxes.Labels do
   @spec delete!(BillionSend.Client.t(), String.t(), String.t(), keyword()) :: term()
   def delete!(client, inbox_id, label_id, opts \\ []) do
     BillionSend.Client.unwrap!(delete(client, inbox_id, label_id, opts))
+  end
+end
+
+defmodule BillionSend.Inboxes.Messages do
+  @moduledoc """
+  Operations on inboxes messages.
+  """
+  @doc """
+  Import a message.
+
+  Writes one historic message, sent as the request body in RFC 5322 form (`Content-Type: message/rfc822`, at most 25 MiB), into the inbox: for moving a mailbox over from another provider. It is not receiving: the message spends no receiving allowance, is not screened, judged or forwarded, and announces nothing (no `email.received`, no `inbox.*` event, nothing on the stream), but it is searchable, threaded and readable over the thread routes and IMAP like any other message. The plan's message size and storage cap still apply, and a message older than the team's received-mail retention window is refused, since the next retention pass would remove it. Sending the same bytes to the same inbox again changes nothing and answers `duplicate`.
+
+  Sent as `message/rfc822`: `params` is the bytes of the request, sent as they are (for an email, the whole message with its headers).
+
+  `POST /inboxes/{inbox_id}/messages/import`
+
+  Options:
+
+    * `:received_at` (required) - query `received_at`
+    * `:thread_key` - query `thread_key`
+    * `:read` - query `read`
+    * `:extra_headers`, `:timeout`
+  """
+  @spec import(BillionSend.Client.t(), String.t(), binary(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def import(client, inbox_id, params, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "POST",
+      "/inboxes/#{BillionSend.Client.encode_path(inbox_id)}/messages/import",
+      opts,
+      query: [{"received_at", :received_at}, {"thread_key", :thread_key}, {"read", :read}],
+      required: [:received_at],
+      raw: {"message/rfc822", params}
+    )
+  end
+
+  @doc "Like `import/4`, but returns the answer or raises."
+  @spec import!(BillionSend.Client.t(), String.t(), binary(), keyword()) :: term()
+  def import!(client, inbox_id, params, opts \\ []) do
+    BillionSend.Client.unwrap!(import(client, inbox_id, params, opts))
   end
 end
 
@@ -4651,6 +5583,36 @@ defmodule BillionSend.Inboxes.Threads do
   def delete!(client, inbox_id, thread_id, opts \\ []) do
     BillionSend.Client.unwrap!(delete(client, inbox_id, thread_id, opts))
   end
+
+  @doc """
+  Assign a thread.
+
+  BillionSend extension: gives the thread to a member of the team (`user_id`, as `GET /team/members` lists them), or to nobody with `user_id: null`. Any member's team key may.
+
+  `PUT /inboxes/{inbox_id}/threads/{thread_id}/assignee`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec assign(BillionSend.Client.t(), String.t(), String.t(), map() | list() | nil, keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def assign(client, inbox_id, thread_id, params, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "PUT",
+      "/inboxes/#{BillionSend.Client.encode_path(inbox_id)}/threads/#{BillionSend.Client.encode_path(thread_id)}/assignee",
+      opts,
+      body: params
+    )
+  end
+
+  @doc "Like `assign/5`, but returns the answer or raises."
+  @spec assign!(BillionSend.Client.t(), String.t(), String.t(), map() | list() | nil, keyword()) ::
+          term()
+  def assign!(client, inbox_id, thread_id, params, opts \\ []) do
+    BillionSend.Client.unwrap!(assign(client, inbox_id, thread_id, params, opts))
+  end
 end
 
 defmodule BillionSend.Inboxes.Threads.Emails do
@@ -4938,6 +5900,40 @@ defmodule BillionSend.Inboxes.Threads.Labels do
   end
 end
 
+defmodule BillionSend.Inboxes.Webhook do
+  @moduledoc """
+  Operations on inboxes webhook.
+  """
+  @doc """
+  Choose the webhook that hears an inbox.
+
+  BillionSend extension: makes one enabled webhook endpoint that takes received-mail events the one that hears this inbox's new mail, or none with `endpoint_id: null`. An endpoint that takes every inbox needs no entry and is left alone. Needs the owner, admin or developer role.
+
+  `PUT /inboxes/{inbox_id}/webhook`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec set(BillionSend.Client.t(), String.t(), map() | list() | nil, keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def set(client, inbox_id, params, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "PUT",
+      "/inboxes/#{BillionSend.Client.encode_path(inbox_id)}/webhook",
+      opts,
+      body: params
+    )
+  end
+
+  @doc "Like `set/4`, but returns the answer or raises."
+  @spec set!(BillionSend.Client.t(), String.t(), map() | list() | nil, keyword()) :: term()
+  def set!(client, inbox_id, params, opts \\ []) do
+    BillionSend.Client.unwrap!(set(client, inbox_id, params, opts))
+  end
+end
+
 defmodule BillionSend.Logs do
   @moduledoc """
   Operations on logs.
@@ -5007,6 +6003,147 @@ defmodule BillionSend.Logs do
   @spec get!(BillionSend.Client.t(), String.t(), keyword()) :: term()
   def get!(client, id, opts \\ []) do
     BillionSend.Client.unwrap!(get(client, id, opts))
+  end
+end
+
+defmodule BillionSend.Notifications do
+  @moduledoc """
+  Operations on notifications. See also `BillionSend.Notifications.Addresses`, `BillionSend.Notifications.Preferences`.
+  """
+  @doc """
+  Get notification settings.
+
+  Who hears the team's owner notices (billing, limits, deliverability): the switches of the person behind the request, the owners, and the extra addresses an owner added.
+
+  `GET /notifications`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec get(BillionSend.Client.t(), keyword()) :: {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def get(client, opts \\ []) do
+    BillionSend.Client.call(client, "GET", "/notifications", opts, [])
+  end
+
+  @doc "Like `get/2`, but returns the answer or raises."
+  @spec get!(BillionSend.Client.t(), keyword()) :: term()
+  def get!(client, opts \\ []) do
+    BillionSend.Client.unwrap!(get(client, opts))
+  end
+end
+
+defmodule BillionSend.Notifications.Addresses do
+  @moduledoc """
+  Operations on notifications addresses.
+  """
+  @doc """
+  Add an extra notification address.
+
+  Adds an address (up to five per team) to hear the owner notices besides the owners. It gets a confirmation email and receives nothing until its holder opens the link in it. Owners only.
+
+  `POST /notifications/addresses`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec add(BillionSend.Client.t(), map() | list() | nil, keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def add(client, params, opts \\ []) do
+    BillionSend.Client.call(client, "POST", "/notifications/addresses", opts, body: params)
+  end
+
+  @doc "Like `add/3`, but returns the answer or raises."
+  @spec add!(BillionSend.Client.t(), map() | list() | nil, keyword()) :: term()
+  def add!(client, params, opts \\ []) do
+    BillionSend.Client.unwrap!(add(client, params, opts))
+  end
+
+  @doc """
+  Remove an extra notification address.
+
+  Stops sending the owner notices to an extra address. Owners only. Add one with `POST /notifications/addresses`: the address must confirm itself through a link only its holder receives.
+
+  `DELETE /notifications/addresses/{id}`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec remove(BillionSend.Client.t(), String.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def remove(client, id, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "DELETE",
+      "/notifications/addresses/#{BillionSend.Client.encode_path(id)}",
+      opts,
+      []
+    )
+  end
+
+  @doc "Like `remove/3`, but returns the answer or raises."
+  @spec remove!(BillionSend.Client.t(), String.t(), keyword()) :: term()
+  def remove!(client, id, opts \\ []) do
+    BillionSend.Client.unwrap!(remove(client, id, opts))
+  end
+
+  @doc """
+  Send an address's confirmation again.
+
+  Mails the confirmation link of an unconfirmed address again: a couple of minutes between sends and five sends per address. Owners only.
+
+  `POST /notifications/addresses/{id}/send-again`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec send_again(BillionSend.Client.t(), String.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def send_again(client, id, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "POST",
+      "/notifications/addresses/#{BillionSend.Client.encode_path(id)}/send-again",
+      opts,
+      []
+    )
+  end
+
+  @doc "Like `send_again/3`, but returns the answer or raises."
+  @spec send_again!(BillionSend.Client.t(), String.t(), keyword()) :: term()
+  def send_again!(client, id, opts \\ []) do
+    BillionSend.Client.unwrap!(send_again(client, id, opts))
+  end
+end
+
+defmodule BillionSend.Notifications.Preferences do
+  @moduledoc """
+  Operations on notifications preferences.
+  """
+  @doc """
+  Switch a notice on or off.
+
+  Sets one switch of the person behind the request (the key's maker, or the signed-in person) for one channel. It applies to every team that person owns.
+
+  `PUT /notifications/preferences`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec set(BillionSend.Client.t(), map() | list() | nil, keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def set(client, params, opts \\ []) do
+    BillionSend.Client.call(client, "PUT", "/notifications/preferences", opts, body: params)
+  end
+
+  @doc "Like `set/3`, but returns the answer or raises."
+  @spec set!(BillionSend.Client.t(), map() | list() | nil, keyword()) :: term()
+  def set!(client, params, opts \\ []) do
+    BillionSend.Client.unwrap!(set(client, params, opts))
   end
 end
 
@@ -5475,9 +6612,252 @@ defmodule BillionSend.Suppressions.Batch do
   end
 end
 
+defmodule BillionSend.Team do
+  @moduledoc """
+  Operations on team. See also `BillionSend.Team.Invitations`, `BillionSend.Team.Members`.
+  """
+  @doc """
+  Get the team's settings.
+
+  The team's name, time zone and content retention window.
+
+  `GET /team`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec get(BillionSend.Client.t(), keyword()) :: {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def get(client, opts \\ []) do
+    BillionSend.Client.call(client, "GET", "/team", opts, [])
+  end
+
+  @doc "Like `get/2`, but returns the answer or raises."
+  @spec get!(BillionSend.Client.t(), keyword()) :: term()
+  def get!(client, opts \\ []) do
+    BillionSend.Client.unwrap!(get(client, opts))
+  end
+
+  @doc """
+  Change the team's settings.
+
+  Renames the team and sets its time zone and content retention window; send any subset. `time_zone` is an IANA name or null; `data_retention_days` is one of `retention_options` or null. Needs the owner or admin role.
+
+  `PATCH /team`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec update(BillionSend.Client.t(), map() | list() | nil, keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def update(client, params, opts \\ []) do
+    BillionSend.Client.call(client, "PATCH", "/team", opts, body: params)
+  end
+
+  @doc "Like `update/3`, but returns the answer or raises."
+  @spec update!(BillionSend.Client.t(), map() | list() | nil, keyword()) :: term()
+  def update!(client, params, opts \\ []) do
+    BillionSend.Client.unwrap!(update(client, params, opts))
+  end
+end
+
+defmodule BillionSend.Team.Invitations do
+  @moduledoc """
+  Operations on team invitations.
+  """
+  @doc """
+  List pending invitations.
+
+  The invitations nobody has accepted yet. The accept link is shown once, when the invitation is created, never here. Needs the owner or admin role.
+
+  `GET /team/invitations`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec list(BillionSend.Client.t(), keyword()) :: {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def list(client, opts \\ []) do
+    BillionSend.Client.call(client, "GET", "/team/invitations", opts, [])
+  end
+
+  @doc "Like `list/2`, but returns the answer or raises."
+  @spec list!(BillionSend.Client.t(), keyword()) :: term()
+  def list!(client, opts \\ []) do
+    BillionSend.Client.unwrap!(list(client, opts))
+  end
+
+  @doc """
+  Invite someone to the team.
+
+  Records an invitation for the address, mails it from BillionSend (the same email the dashboard sends) and answers with the link that accepts it, shown only here. The link expires in 72 hours; a team may start a limited number of invitations a day and a limited number of invitation emails an hour. Disposable addresses are refused. Needs the owner or admin role.
+
+  `POST /team/invitations`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec create(BillionSend.Client.t(), map() | list() | nil, keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def create(client, params, opts \\ []) do
+    BillionSend.Client.call(client, "POST", "/team/invitations", opts, body: params)
+  end
+
+  @doc "Like `create/3`, but returns the answer or raises."
+  @spec create!(BillionSend.Client.t(), map() | list() | nil, keyword()) :: term()
+  def create!(client, params, opts \\ []) do
+    BillionSend.Client.unwrap!(create(client, params, opts))
+  end
+
+  @doc """
+  Revoke an invitation.
+
+  Deletes a pending invitation: its link stops working and the address can be invited again. Needs the owner or admin role.
+
+  `DELETE /team/invitations/{id}`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec revoke(BillionSend.Client.t(), String.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def revoke(client, id, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "DELETE",
+      "/team/invitations/#{BillionSend.Client.encode_path(id)}",
+      opts,
+      []
+    )
+  end
+
+  @doc "Like `revoke/3`, but returns the answer or raises."
+  @spec revoke!(BillionSend.Client.t(), String.t(), keyword()) :: term()
+  def revoke!(client, id, opts \\ []) do
+    BillionSend.Client.unwrap!(revoke(client, id, opts))
+  end
+
+  @doc """
+  Send an invitation again.
+
+  Mails the invitation again and renews its expiry to 72 hours. Throttled: a couple of minutes between sends, five sends per invitation (past it, revoke and invite again), and the team's hourly invitation email budget. Needs the owner or admin role.
+
+  `POST /team/invitations/{id}/send-again`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec send_again(BillionSend.Client.t(), String.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def send_again(client, id, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "POST",
+      "/team/invitations/#{BillionSend.Client.encode_path(id)}/send-again",
+      opts,
+      []
+    )
+  end
+
+  @doc "Like `send_again/3`, but returns the answer or raises."
+  @spec send_again!(BillionSend.Client.t(), String.t(), keyword()) :: term()
+  def send_again!(client, id, opts \\ []) do
+    BillionSend.Client.unwrap!(send_again(client, id, opts))
+  end
+end
+
+defmodule BillionSend.Team.Members do
+  @moduledoc """
+  Operations on team members.
+  """
+  @doc """
+  List team members.
+
+  The people on the team with their roles, oldest member first.
+
+  `GET /team/members`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec list(BillionSend.Client.t(), keyword()) :: {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def list(client, opts \\ []) do
+    BillionSend.Client.call(client, "GET", "/team/members", opts, [])
+  end
+
+  @doc "Like `list/2`, but returns the answer or raises."
+  @spec list!(BillionSend.Client.t(), keyword()) :: term()
+  def list!(client, opts \\ []) do
+    BillionSend.Client.unwrap!(list(client, opts))
+  end
+
+  @doc """
+  Change a member's role.
+
+  Admins manage every role but owner; only owners touch the owner role. The team always keeps an owner. Needs the owner or admin role.
+
+  `PATCH /team/members/{user_id}`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec update(BillionSend.Client.t(), String.t(), map() | list() | nil, keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def update(client, user_id, params, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "PATCH",
+      "/team/members/#{BillionSend.Client.encode_path(user_id)}",
+      opts,
+      body: params
+    )
+  end
+
+  @doc "Like `update/4`, but returns the answer or raises."
+  @spec update!(BillionSend.Client.t(), String.t(), map() | list() | nil, keyword()) :: term()
+  def update!(client, user_id, params, opts \\ []) do
+    BillionSend.Client.unwrap!(update(client, user_id, params, opts))
+  end
+
+  @doc """
+  Remove a member.
+
+  Takes the person off the team: their keys and grants here stop working, their assigned threads are released and the invitations they sent that nobody accepted are revoked. Only an owner removes an owner, and the team always keeps one. Needs the owner or admin role.
+
+  `DELETE /team/members/{user_id}`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec remove(BillionSend.Client.t(), String.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def remove(client, user_id, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "DELETE",
+      "/team/members/#{BillionSend.Client.encode_path(user_id)}",
+      opts,
+      []
+    )
+  end
+
+  @doc "Like `remove/3`, but returns the answer or raises."
+  @spec remove!(BillionSend.Client.t(), String.t(), keyword()) :: term()
+  def remove!(client, user_id, opts \\ []) do
+    BillionSend.Client.unwrap!(remove(client, user_id, opts))
+  end
+end
+
 defmodule BillionSend.Templates do
   @moduledoc """
-  Operations on templates.
+  Operations on templates. See also `BillionSend.Templates.Versions`.
   """
   @doc """
   List templates.
@@ -5679,6 +7059,40 @@ defmodule BillionSend.Templates do
   @spec publish!(BillionSend.Client.t(), String.t(), keyword()) :: term()
   def publish!(client, id, opts \\ []) do
     BillionSend.Client.unwrap!(publish(client, id, opts))
+  end
+end
+
+defmodule BillionSend.Templates.Versions do
+  @moduledoc """
+  Operations on templates versions.
+  """
+  @doc """
+  Restore a template's earlier version.
+
+  BillionSend extension. Puts the template's content back to what one of its saved versions held (name, sender, subject, body, variables). It becomes the template's draft content: publish it with `POST /templates/{id}/publish` for sends to use it.
+
+  `POST /templates/{id}/versions/{version}/restore`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec restore(BillionSend.Client.t(), String.t(), String.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def restore(client, id, version, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "POST",
+      "/templates/#{BillionSend.Client.encode_path(id)}/versions/#{BillionSend.Client.encode_path(version)}/restore",
+      opts,
+      []
+    )
+  end
+
+  @doc "Like `restore/4`, but returns the answer or raises."
+  @spec restore!(BillionSend.Client.t(), String.t(), String.t(), keyword()) :: term()
+  def restore!(client, id, version, opts \\ []) do
+    BillionSend.Client.unwrap!(restore(client, id, version, opts))
   end
 end
 
@@ -6255,6 +7669,35 @@ defmodule BillionSend.Webhooks do
   def rotate_signing_secret!(client, id, params \\ nil, opts \\ []) do
     BillionSend.Client.unwrap!(rotate_signing_secret(client, id, params, opts))
   end
+
+  @doc """
+  Send a test event to a webhook.
+
+  BillionSend extension. Posts a signed `email.sent` test event (`test: true`) to the endpoint now and answers with its outcome; the delivery is recorded like any other. Only ports 443 and 8443; ten test events a minute per team.
+
+  `POST /webhooks/{id}/test`
+
+  Options:
+
+    * `:extra_headers`, `:timeout`
+  """
+  @spec test(BillionSend.Client.t(), String.t(), keyword()) ::
+          {:ok, term()} | {:error, BillionSend.Errors.t()}
+  def test(client, id, opts \\ []) do
+    BillionSend.Client.call(
+      client,
+      "POST",
+      "/webhooks/#{BillionSend.Client.encode_path(id)}/test",
+      opts,
+      []
+    )
+  end
+
+  @doc "Like `test/3`, but returns the answer or raises."
+  @spec test!(BillionSend.Client.t(), String.t(), keyword()) :: term()
+  def test!(client, id, opts \\ []) do
+    BillionSend.Client.unwrap!(test(client, id, opts))
+  end
 end
 
 defmodule BillionSend.Webhooks.Events do
@@ -6428,11 +7871,20 @@ defmodule BillionSend.Resources do
   def modules,
     do: [
       BillionSend.Agent,
+      BillionSend.Agent.Billing,
       BillionSend.ApiKeys,
       BillionSend.Audiences,
       BillionSend.Audiences.Contacts,
       BillionSend.Automations,
       BillionSend.Automations.Runs,
+      BillionSend.Billing,
+      BillionSend.Billing.Addons,
+      BillionSend.Billing.Invoices,
+      BillionSend.Billing.Overage,
+      BillionSend.Billing.Plan,
+      BillionSend.Billing.Plans,
+      BillionSend.Billing.Portal,
+      BillionSend.Billing.Subscription,
       BillionSend.Brand,
       BillionSend.Brand.Logo,
       BillionSend.BroadcastGroups,
@@ -6443,9 +7895,11 @@ defmodule BillionSend.Resources do
       BillionSend.Contacts.Imports,
       BillionSend.Contacts.Segments,
       BillionSend.Contacts.Topics,
+      BillionSend.Contacts.Unreachable,
       BillionSend.Deliverability,
       BillionSend.Domains,
       BillionSend.Domains.Claims,
+      BillionSend.Domains.Forge,
       BillionSend.Domains.UnsubscribePage,
       BillionSend.Domains.UnsubscribePage.Logo,
       BillionSend.Emails,
@@ -6454,24 +7908,37 @@ defmodule BillionSend.Resources do
       BillionSend.Emails.Receiving,
       BillionSend.Emails.Receiving.Attachments,
       BillionSend.Events,
+      BillionSend.Events.Inbox,
+      BillionSend.Exports,
       BillionSend.Inboxes,
       BillionSend.Inboxes.Agent,
       BillionSend.Inboxes.Codes,
       BillionSend.Inboxes.Drafts,
       BillionSend.Inboxes.Events,
+      BillionSend.Inboxes.Filters,
+      BillionSend.Inboxes.ForwardAddresses,
       BillionSend.Inboxes.Labels,
+      BillionSend.Inboxes.Messages,
       BillionSend.Inboxes.Quarantine,
       BillionSend.Inboxes.Safety,
       BillionSend.Inboxes.Threads,
       BillionSend.Inboxes.Threads.Emails,
       BillionSend.Inboxes.Threads.Labels,
+      BillionSend.Inboxes.Webhook,
       BillionSend.Logs,
+      BillionSend.Notifications,
+      BillionSend.Notifications.Addresses,
+      BillionSend.Notifications.Preferences,
       BillionSend.OauthGrants,
       BillionSend.Segments,
       BillionSend.Segments.Contacts,
       BillionSend.Suppressions,
       BillionSend.Suppressions.Batch,
+      BillionSend.Team,
+      BillionSend.Team.Invitations,
+      BillionSend.Team.Members,
       BillionSend.Templates,
+      BillionSend.Templates.Versions,
       BillionSend.Topics,
       BillionSend.Unsubscribes,
       BillionSend.Usage,

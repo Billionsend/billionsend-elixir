@@ -115,7 +115,8 @@ defmodule BillionSend.Client do
 
   Options: `:query` (a keyword list or map; lists are sent comma-separated),
   `:headers`, `:body` (encoded as JSON), `:multipart` (a form, in place of
-  `:body`; see `BillionSend.Multipart`), `:idempotency_key`, `:auto_idempotency_key` (make one up when none is given),
+  `:body`; see `BillionSend.Multipart`), `:raw` (`{media_type, bytes}`, the bytes
+  of one file sent as they are, in place of `:body`), `:idempotency_key`, `:auto_idempotency_key` (make one up when none is given),
   `:auth` (default true), `:extra_headers`, `:timeout`.
   """
   @spec request(t(), String.t(), String.t(), keyword()) :: {:ok, term()} | {:error, Errors.t()}
@@ -158,9 +159,23 @@ defmodule BillionSend.Client do
   defp call_timeout!(client, nil), do: client.timeout
   defp call_timeout!(_client, timeout), do: check_timeout!(timeout)
 
-  # `:body` is sent as JSON, `:multipart` as a multipart form (see `BillionSend.Multipart`).
+  # `:body` is sent as JSON, `:multipart` as a multipart form (see `BillionSend.Multipart`),
+  # `:raw` (`{media_type, bytes}`) as the bytes of one file, as they are.
   defp encode_body(opts) do
-    case {Keyword.get(opts, :body), Keyword.get(opts, :multipart)} do
+    case {Keyword.get(opts, :body), Keyword.get(opts, :multipart), Keyword.get(opts, :raw)} do
+      {nil, nil, {media_type, bytes}} when is_binary(bytes) ->
+        {bytes, media_type}
+
+      {nil, nil, {_media_type, other}} ->
+        raise ArgumentError, "the body must be a binary, got #{inspect(other)}"
+
+      {body, multipart, nil} ->
+        encode_json_or_form(body, multipart)
+    end
+  end
+
+  defp encode_json_or_form(body, multipart) do
+    case {body, multipart} do
       {nil, nil} ->
         {nil, nil}
 
@@ -514,6 +529,7 @@ defmodule BillionSend.Client do
       headers: Enum.map(header_params, fn {name, key} -> {name, Keyword.get(opts, key)} end),
       body: Keyword.get(spec, :body),
       multipart: Keyword.get(spec, :multipart),
+      raw: Keyword.get(spec, :raw),
       idempotency_key: Keyword.get(opts, :idempotency_key),
       auto_idempotency_key: Keyword.has_key?(spec, :idempotent),
       auth: Keyword.get(spec, :auth, true),

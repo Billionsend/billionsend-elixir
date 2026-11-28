@@ -124,9 +124,13 @@ defmodule BillionSend.Test.Requests do
       |> Enum.map(fn {name, i} ->
         schema = Enum.find(Operation.params(op, "path"), &(&1["name"] == name))["schema"]
 
-        if Contract.resolve(schema)["format"] == "uuid",
-          do: {uuid(i), uuid(i)},
-          else: {@awkward, @awkward_encoded}
+        resolved = Contract.resolve(schema)
+
+        cond do
+          resolved["format"] == "uuid" -> {uuid(i), uuid(i)}
+          resolved["type"] == "integer" -> {"#{i + 2}", "#{i + 2}"}
+          true -> {@awkward, @awkward_encoded}
+        end
       end)
       |> Enum.unzip()
 
@@ -171,6 +175,13 @@ defmodule BillionSend.Test.Requests do
         cond do
           media == "multipart/form-data" ->
             form(schema, full?)
+
+          # The bytes of one file, sent as they are.
+          media not in ["application/json"] and Contract.resolve(schema)["format"] == "binary" ->
+            message =
+              "From: ana@example.com\r\nTo: support@example.com\r\nSubject: Hello\r\n\r\nHi\r\n"
+
+            {true, message, message}
 
           not required? and not full? ->
             {false, nil, nil}
