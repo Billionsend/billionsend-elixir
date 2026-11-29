@@ -1,7 +1,7 @@
 defmodule BillionSend.MixProject do
   use Mix.Project
 
-  @version "0.5.0"
+  @version "0.6.0"
   @source_url "https://github.com/billionsend/billionsend-elixir"
 
   def project do
@@ -19,7 +19,7 @@ defmodule BillionSend.MixProject do
           "retries, inbox event streams and webhook verification.",
       package: package(),
       source_url: @source_url,
-      homepage_url: "https://billionsend.com/docs",
+      homepage_url: "https://billionsend.com/docs/sdks/elixir",
       docs: [main: "readme", extras: ["README.md", "CHANGELOG.md"]]
     ]
   end

@@ -32,6 +32,9 @@ defmodule BillionSend.ReadmeTest do
     "{:ok, signup} = BillionSend.Agent.signup(BillionSend.client(), %{human_email: \"owner@example.com\", name: \"Scout\"})",
     "BillionSend.Emails.send(client, message, idempotency_key: \"welcome/\#{user.id}\")",
     "alias BillionSend.{Inboxes, InboxStreamEvent}",
+    "client = BillionSend.client()  # no key yet",
+    "{:ok, pod} = BillionSend.Pods.create(client, %{name: \"Acme Inc.\", client_id: \"customer_12345\"})",
+    "{:ok, event} =",
     "{:ok, events} = BillionSend.Inboxes.Events.stream(client, last_event_id: saved_position)",
     "# Phoenix: keep the raw body (a Plug.Parsers :body_reader that stores it in conn.assigns)",
     "{:ok, upload} =",
@@ -216,6 +219,64 @@ defmodule BillionSend.ReadmeTest do
           "#{method} #{path} was never called; calls: #{inspect(Enum.map(Mock.calls(mock), &Call.key/1))}"
         )
     end
+  end
+
+  test "a wallet top-up pays the 402 challenge and the new key reads the balance", %{mock: mock} do
+    Mock.error(mock, "POST", "/agent/wallet/topup", 402, "payment_required", "Pay",
+      headers: [{"payment-required", "challenge"}]
+    )
+
+    answer(mock, "POST", "/agent/wallet/topup", &Map.put(&1, "api_key", Contract.api_key()))
+    answer(mock, "GET", "/agent/wallet")
+    parent = self()
+
+    sign = fn challenge ->
+      send(parent, {:signed, challenge})
+      "signature"
+    end
+
+    {_, binding} = run(block(Enum.at(@handled, 5)), sign: sign)
+
+    assert_received {:signed, "challenge"}
+    assert binding[:agent].api_key == Contract.api_key()
+    [first, second, balance] = Mock.calls(mock)
+    assert Call.header(first, "authorization") == nil
+    assert Call.header(second, "authorization") == nil
+    assert Call.header(second, "payment-signature") == "signature"
+    assert Call.header(balance, "authorization") == "Bearer " <> Contract.api_key()
+    assert Mock.violations(mock) == []
+  end
+
+  test "a pod gets its own key and inbox", %{mock: mock} do
+    %{"id" => pod_id} = answer(mock, "POST", "/pods")
+    answer(mock, "POST", "/api-keys")
+    answer(mock, "POST", "/inboxes")
+    answer(mock, "GET", "/pods/{pod_id}/usage")
+
+    run(block(Enum.at(@handled, 6)), client: BillionSend.client())
+
+    assert [pod, key, inbox, usage] = Mock.calls(mock)
+    assert pod.body == %{"name" => "Acme Inc.", "client_id" => "customer_12345"}
+    assert key.body == %{"name" => "acme", "pod_id" => pod_id}
+    assert inbox.body == %{"username" => "support", "pod_id" => pod_id}
+    assert usage.request.url =~ "/pods/customer_12345/usage"
+    assert Mock.violations(mock) == []
+  end
+
+  test "the calendar example creates, reads, answers an event with its etag", %{mock: mock} do
+    %{"etag" => etag} = answer(mock, "POST", "/inboxes/{inbox_id}/calendar/events")
+    answer(mock, "GET", "/inboxes/{inbox_id}/calendar/agenda")
+    answer(mock, "POST", "/inboxes/{inbox_id}/calendar/events/{event_id}/respond")
+    answer(mock, "POST", "/templates/ai/draft")
+    answer(mock, "POST", "/templates/ai/review")
+    answer(mock, "GET", "/inboxes/{inbox_id}/threads/search")
+
+    run(block(Enum.at(@handled, 7)), client: BillionSend.client())
+
+    assert [_create, _agenda, respond, _draft, _review, search] = Mock.calls(mock)
+    assert Call.header(respond, "if-match") == etag
+    assert search.query["mode"] == ["hybrid"]
+    assert Mock.violations(mock) == []
   end
 
   test "resuming a stream from a saved position sends it", %{mock: mock, client: client} do

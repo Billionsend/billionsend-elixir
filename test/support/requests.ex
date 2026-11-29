@@ -20,7 +20,7 @@ defmodule BillionSend.Test.Requests do
   @awkward_encoded "a%2Bb@x.com%20%C3%A9%2F%3F%23"
 
   # Header parameters the SDK takes as an option, by the header's name.
-  @header_options %{"x-batch-validation" => :batch_validation}
+  @header_options %{"x-batch-validation" => :batch_validation, "if-match" => :if_match}
 
   defstruct [
     :op,
@@ -34,6 +34,10 @@ defmodule BillionSend.Test.Requests do
     :headers,
     :key
   ]
+
+  # An enum header takes its first value; the others (an etag) a value of their own.
+  defp header_value(%{"enum" => [first | _]}), do: first
+  defp header_value(%{"type" => "string"}), do: "\"v3\""
 
   def uuid(n), do: "00000000-0000-4000-8000-" <> String.pad_leading(Integer.to_string(n), 12, "0")
 
@@ -58,7 +62,7 @@ defmodule BillionSend.Test.Requests do
           String.downcase(p["name"]) != "idempotency-key",
           full? or p["required"] == true do
         {p["name"], Map.fetch!(@header_options, String.downcase(p["name"])),
-         hd(Contract.resolve(p["schema"])["enum"])}
+         header_value(Contract.resolve(p["schema"]))}
       end
 
     key = if full? and Operation.idempotency_key?(op), do: "key-" <> Operation.id(op)
@@ -265,10 +269,16 @@ defmodule BillionSend.Test.Requests do
     end
   end
 
-  @doc "Whether an operation's page has `after` and `before`, so that it has an `_all` stream."
+  @doc """
+  Whether an operation's page has `after` and `before` and answers `has_more`, so that it has an
+  `_all` stream (a calendar's agenda takes `after` and `before` as the ends of a time window).
+  """
   def paged?(op) do
     names = Enum.map(Operation.params(op, "query"), & &1["name"])
-    {_, media, _} = Operation.success(op)
-    media == "application/json" and "after" in names and "before" in names
+    {_, media, schema} = Operation.success(op)
+
+    media == "application/json" and "after" in names and "before" in names and
+      is_map(schema) and
+      match?(%{"has_more" => _}, BillionSend.Test.Contract.example(schema, true))
   end
 end
