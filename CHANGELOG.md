@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-11-29)
 
 Snapshot synced to the published API (now 243 operations, up from 193).
 
@@ -10,6 +10,7 @@ Snapshot synced to the published API (now 243 operations, up from 193).
 - `Domains.verify` and `Domains.Forge.enable` take an optional body; `Domains.verify(client, id)` is unchanged.
 - `Emails.Receiving.list` takes `:start_date` and `:end_date`. `Billing.Invoices.list` pages with `:after` only.
 - `BillionSend.Client.request/4` takes `raw: {media_type, bytes}` for a body that is the bytes of one file.
+- The snapshot also follows the API's tax and deep-verification billing: `POST /agent/billing/plan` can answer 422 `tax_location_unknown`, the estimate of a verification answers `payment_due`, and `POST /verifications` can answer 403 `verification_payment_due`.
 
 ## 0.4.0 (2026-11-28)
 
