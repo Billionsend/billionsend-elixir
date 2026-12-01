@@ -1,14 +1,20 @@
 # Changelog
 
+## 0.7.0 (2026-12-01)
+
+Snapshot synced to the published API (now 264 operations, down from 266).
+
+- Removed `BillionSend.Agent.Wallet` (`get`, `topup`): the API no longer publishes those two operations. An agent pays for its plan with `BillionSend.Agent.Billing.subscribe` and `BillionSend.Agent.Billing.pay_invoice`.
+
 ## 0.6.0 (2026-11-29)
 
 Snapshot synced to the published API (now 266 operations, up from 243).
 
-- New modules and functions: `BillionSend.Pods` (`create`, `list` and `list_all` with the `client_id:` filter, `get`, `update`, `delete`) and `Pods.Usage.get`; `BillionSend.Agent.Wallet` (`get`, `topup`) for an account a crypto wallet opened, where `topup` takes no API key; `BillionSend.Templates.Ai` (`draft`, `review`); `BillionSend.Inboxes.Calendar` (`get`, `update`, `list_events`, `create_event`, `get_agenda`, `get_event`, `update_event`, `delete_event`, `list_event_instances`, `respond_to_event`) and `BillionSend.Inboxes.Identity` (`get`, `update`, `authorize`).
+- New modules and functions: `BillionSend.Pods` (`create`, `list` and `list_all` with the `client_id:` filter, `get`, `update`, `delete`) and `Pods.Usage.get`; `BillionSend.Agent.Wallet` (`get`, `topup`); `BillionSend.Templates.Ai` (`draft`, `review`); `BillionSend.Inboxes.Calendar` (`get`, `update`, `list_events`, `create_event`, `get_agenda`, `get_event`, `update_event`, `delete_event`, `list_event_instances`, `respond_to_event`) and `BillionSend.Inboxes.Identity` (`get`, `update`, `authorize`).
 - The writes of an inbox's calendar take `:if_match`, the etag you read, sent as `If-Match`; the API answers 412 when the resource changed since. The generator turns any header parameter into an option named after it.
 - `pod_id` goes in the create bodies of domains, claims, API keys, webhooks and inboxes and in their lists' options; `Inboxes.Threads.search` takes `mode:` (`"text"`, `"semantic"`, `"hybrid"`).
-- A failed answer's headers are on `error.response` (`BillionSend.Response.header(error.response, "payment-required")` reads the x402 challenge of a 402).
-- README: sections for the wallet, pods, the calendar, the AI editor and semantic search, and the test addresses (each block is run by `test/readme_test.exs`); the resource table lists billing, team, notifications, exports and the inbox settings it had left out.
+- A failed answer's headers are on `error.response` (`BillionSend.Response.header(error.response, "x-request-id")` reads one).
+- README: sections for pods, the calendar, the AI editor and semantic search, and the test addresses (each block is run by `test/readme_test.exs`); the resource table lists billing, team, notifications, exports and the inbox settings it had left out.
 
 ## 0.5.0 (2026-11-29)
 

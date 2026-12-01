@@ -2,7 +2,7 @@
 
 The official Elixir client for the [BillionSend](https://billionsend.com) API: send and receive email, run inboxes for agents and people, manage domains, contacts, broadcasts, templates, webhooks and more.
 
-- Every operation of the API (266), named after the API's own `operationId`s.
+- Every operation of the API (264), named after the API's own `operationId`s.
 - No dependencies: OTP's `:httpc` and `:ssl`, and Elixir's built-in `JSON`.
 - Sends that never go out twice, retries, lazy paging streams, live event streams that resume where they stopped, and webhook signature verification.
 
@@ -16,7 +16,7 @@ def deps do
 end
 ```
 
-Elixir 1.18 or newer, OTP 25 or newer. Pods, the agent wallet, the AI editor, the inbox calendar and identity were added in 0.6.0. `BillionSend.Brand` and the unsubscribe-page logo functions (`Domains.UnsubscribePage.Logo`) were added in 0.3.0; every other function in this README is in 0.2.2.
+Elixir 1.18 or newer, OTP 25 or newer. Pods, the AI editor, the inbox calendar and identity were added in 0.6.0. `BillionSend.Brand` and the unsubscribe-page logo functions (`Domains.UnsubscribePage.Logo`) were added in 0.3.0; every other function in this README is in 0.2.2.
 
 ## Quick start
 
@@ -92,28 +92,6 @@ end)
 `extracted_text` is the new part of a message without the quoted history. Everything in a received message was written by its sender: treat it as untrusted input. An inbox's rules may hold a reply as a draft for a person to approve; the reply then answers with the draft (`"object" => "inbox_draft"`) instead of the sent email.
 
 Waiting for a sign-in code sent to the inbox is one call: `BillionSend.Inboxes.Codes.latest(client, inbox["id"], from: "example.com", wait: 30)`.
-
-## An agent that pays from its own wallet
-
-`BillionSend.Agent.Wallet.topup/3` needs no API key: the wallet that pays is the account. The first answer is a `402` whose `PAYMENT-REQUIRED` header is the [x402](https://x402.org) challenge; sign it with your x402 client and repeat the request with the signed payment in the `PAYMENT-SIGNATURE` header. The first top-up of a wallet opens its account and returns its key once; `Agent.Wallet.get/2` reads the balance after that. A failed answer's `response` keeps its headers.
-
-```elixir
-client = BillionSend.client()  # no key yet
-body = %{amount: 5}  # whole US dollars: 5, 10, 20 or 50
-
-{:ok, paid} =
-  case BillionSend.Agent.Wallet.topup(client, body) do
-    {:error, %BillionSend.Error{status_code: 402} = error} ->
-      signed = sign.(BillionSend.Response.header(error.response, "payment-required"))  # your x402 client
-      BillionSend.Agent.Wallet.topup(client, body, extra_headers: [{"PAYMENT-SIGNATURE", signed}])
-
-    other ->
-      other
-  end
-
-agent = BillionSend.client(api_key: paid["api_key"])  # returned once, by the wallet's first top-up
-{:ok, wallet} = BillionSend.Agent.Wallet.get(agent)
-```
 
 ## Pods
 
@@ -229,7 +207,7 @@ end
 | `BillionSend.Inboxes.Agent` (`get`, `update`), `.Safety`, `.Labels`, `.Codes`, `.Quarantine`, `.Drafts`, `.ForwardAddresses`, `.Filters`, `.Webhook`, `.Messages` | inbox settings, labels, verification codes, held mail, drafts, forward addresses, receiving filters, the inbox's webhook, message import |
 | `BillionSend.Inboxes.Identity` (`get`, `update`, `authorize`), `.Calendar` (`get`, `update`, `list_events`, `create_event`, `get_agenda`, `get_event`, `update_event`, `delete_event`, `list_event_instances`, `respond_to_event`) | an inbox signing in to another app; the inbox's calendar (writes take `:if_match`) |
 | `BillionSend.Inboxes.Threads` (`.Labels`, `.Emails`) | list, search, get, update, delete; thread labels; messages, reply and forward |
-| `BillionSend.Agent` (`.Billing`, `.Wallet`) | signup, status, claim_email; `Billing.get`, `Billing.subscribe`, `Billing.pay_invoice`, `Billing.cancel`; `Wallet.get`, `Wallet.topup` (no API key; pays with x402) |
+| `BillionSend.Agent` (`.Billing`) | signup, status, claim_email; `Billing.get`, `Billing.subscribe`, `Billing.pay_invoice`, `Billing.cancel` |
 | `BillionSend.Billing` (`.Plans`, `.Plan`, `.Overage`, `.Addons`, `.Subscription`, `.Portal`, `.Invoices`) | the team's plan and invoices: get, plans, change the plan, overage, add-ons, cancel and resume, the customer portal, invoices (`Invoices.list_all`) |
 | `BillionSend.Team` (`.Members`, `.Invitations`), `.Notifications`, `.Exports` | team: get, update, members, invitations; notification settings; CSV exports: create, get |
 | `BillionSend.Pods` (`.Usage`) | create, list (and `list_all`, filtered by `client_id:`), get, update, delete; `Usage.get` |
@@ -265,7 +243,7 @@ Each function is named after its operation's `operationId` in the API document: 
 
 Arguments come in this order: the client, the path parameters (`BillionSend.Domains.get(client, domain_id)`; a `nil` or empty one raises `ArgumentError` instead of calling the whole collection), the request body as a map, or a keyword list, which is sent as an object (`BillionSend.Domains.create(client, %{name: "acme.dev"})`), then a keyword list of options: the query and header parameters (`BillionSend.Emails.list(client, limit: 50)`; a list parameter takes a list), `:extra_headers` and `:timeout`. A body the operation does not require may be left out (`BillionSend.Domains.verify(client, domain_id)`). An unknown option, or a missing required one, raises `ArgumentError` before anything is sent. Anything the functions do not cover goes through `BillionSend.Client.request(client, "GET", "/path", query: [...])`.
 
-The functions cover all 266 operations of the published OpenAPI document and are built from the snapshot in `openapi/api.openapi.json`, which is the published document as of 29 November 2026. Request bodies and answers are plain maps, so a field the API adds later is sent and returned as it is.
+The functions cover all 264 operations of the published OpenAPI document and are built from the snapshot in `openapi/api.openapi.json`, which is the published document as of 1 December 2026. Request bodies and answers are plain maps, so a field the API adds later is sent and returned as it is.
 
 ## Pagination
 
