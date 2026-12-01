@@ -19543,7 +19543,7 @@
                 }
               }
             },
-            "description": "The account is already claimed, or a wallet opened it and has no claim link",
+            "description": "The account is already claimed, or it has no claim link",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
