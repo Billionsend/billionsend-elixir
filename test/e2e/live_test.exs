@@ -879,7 +879,8 @@ defmodule BillionSend.LiveTest do
   #   * oauthGrants.revoke, apiKeys of the account, verifications.create / estimate:
   #     they change or spend the account's own state.
   #   * unsubscribes.create: an opt-out is permanent, with no way back for the account.
-  #   * every inboxes.* and emails.receiving.* operation, agent.signup, agent.claimEmail,
+  #   * every inboxes.* and emails.receiving.* operation, agent.signup, agent.verify,
+  #     agent.claimEmail,
   #     and the README's inbox, signup and event-stream examples: they create an inbox or
   #     an account, or open a stream on the real team (offline: test/readme_test.exs).
   #   * the README's webhook controller: it needs a delivery; the signature check itself is

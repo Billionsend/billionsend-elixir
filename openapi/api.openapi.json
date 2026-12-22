@@ -454,10 +454,47 @@
         ],
         "type": "object"
       },
+      "AgentSignupPending": {
+        "properties": {
+          "email": {
+            "description": "Where the six-digit code was sent",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "When the code stops working, as ISO 8601",
+            "type": "string"
+          },
+          "id": {
+            "description": "Names this signup in POST /agent/signup/verify",
+            "format": "uuid",
+            "type": "string"
+          },
+          "object": {
+            "enum": [
+              "agent_signup"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "verification_required"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "status",
+          "id",
+          "email",
+          "expires_at"
+        ],
+        "type": "object"
+      },
       "AgentSignupRequest": {
         "properties": {
           "human_email": {
-            "description": "The person behind the agent. The claim link goes to this address and nowhere else. A disposable-email address, or one on a BillionSend domain, answers 422; at most 3 unclaimed accounts wait on one address.",
+            "description": "The person behind the agent: their own, working mailbox. The verification code and later the claim link go to this address and nowhere else. It is checked first: an address that can't receive mail or can't be confirmed, a disposable one, a shared mailbox (support@, info@) or one on a BillionSend domain answers 422 and is sent nothing; at most 3 unclaimed accounts wait on one address.",
             "maxLength": 254,
             "minLength": 3,
             "type": "string"
@@ -556,6 +593,30 @@
           "inbox",
           "claim",
           "limits"
+        ],
+        "type": "object"
+      },
+      "AgentSignupVerifyRequest": {
+        "properties": {
+          "code": {
+            "description": "The six digits mailed to `human_email`",
+            "pattern": "^\\s*\\d{6}\\s*$",
+            "type": "string"
+          },
+          "id": {
+            "description": "The `id` POST /agent/signup answered with",
+            "format": "uuid",
+            "type": "string"
+          },
+          "username": {
+            "description": "Replaces the `username` given at signup, for one that was refused or in use",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code"
         ],
         "type": "object"
       },
@@ -2973,7 +3034,7 @@
             "type": "string"
           },
           "dormant_check": {
-            "description": "BillionSend extension: when true (the default), a contact who got 8 or more of your broadcasts and automation emails with no tracked open or click for 120 days (or ever) gets a short \"still want these?\" email with a confirm link instead of this broadcast, and is left out of later broadcasts if it does not confirm or engage within 14 days. Applies only when the sending domain has open or click tracking on. false sends the content to everyone",
+            "description": "BillionSend extension: when true (the default), a contact who got many of your broadcasts and automation emails with no tracked open or click for a long time (or ever) gets a short \"still want these?\" email with a confirm link instead of this broadcast, and is left out of later broadcasts if it does not confirm or engage after a while. Applies only when the sending domain has open or click tracking on. false sends the content to everyone",
             "type": "boolean"
           },
           "from": {
@@ -5533,6 +5594,7 @@
                     "segment_other_domain",
                     "domain_unverified",
                     "retries_exhausted",
+                    "content_rejected",
                     null
                   ],
                   "type": [
@@ -5812,6 +5874,7 @@
               "segment_other_domain",
               "domain_unverified",
               "retries_exhausted",
+              "content_rejected",
               null
             ],
             "type": [
@@ -6301,18 +6364,18 @@
                 ]
               },
               "cap": {
-                "description": "Broadcast recipients the window admits: max(200, g x (t + b)); of the window that would open now while none runs; null when unlimited",
+                "description": "Broadcast recipients the window admits, or the window that would open now while none runs; null when unlimited",
                 "type": [
                   "integer",
                   "null"
                 ]
               },
               "g": {
-                "description": "The growth multiplier: 2 while every signal is normal, 1 while a warning holds it",
+                "description": "The growth multiplier: higher while every signal is normal, held down while a warning holds it",
                 "type": "integer"
               },
               "g_reasons": {
-                "description": "The warnings holding g at 1",
+                "description": "The warnings holding the growth down",
                 "items": {
                   "enum": [
                     "delivery_warning",
@@ -6352,7 +6415,7 @@
                 "type": "object"
               },
               "mode": {
-                "description": "warming: inside the 30-day broadcast warm-up (it starts at the domain's first successful delivery here); limited: past it, but a warning holds g at 1; unlimited: broadcasts are not limited; exempt or trusted: the team is outside the limit",
+                "description": "warming: inside the broadcast warm-up (it starts at the domain's first successful delivery here); limited: past it, but a warning holds the limit; unlimited: broadcasts are not limited; exempt or trusted: the team is outside the limit",
                 "enum": [
                   "warming",
                   "limited",
@@ -6374,7 +6437,7 @@
                 "type": "integer"
               },
               "t": {
-                "description": "Transactional deliveries in the 24 hours before the window opened",
+                "description": "Transactional deliveries before the window opened that count toward it",
                 "type": [
                   "integer",
                   "null"
@@ -6388,7 +6451,7 @@
                 ]
               },
               "warmup_day": {
-                "description": "The day of the 30-day warm-up (1 on the first day); 0 before the first delivery",
+                "description": "The day of the warm-up (1 on the first day); 0 before the first delivery",
                 "type": "integer"
               },
               "warmup_ends_on": {
@@ -6399,7 +6462,7 @@
                 ]
               },
               "window_started_at": {
-                "description": "When the running 24-hour window opened; null while none runs (the next broadcast recipient opens one)",
+                "description": "When the running window opened; null while none runs (the next broadcast recipient opens one)",
                 "type": [
                   "string",
                   "null"
@@ -9637,6 +9700,7 @@
                           "segment_other_domain",
                           "domain_unverified",
                           "retries_exhausted",
+                          "content_rejected",
                           null
                         ],
                         "type": [
@@ -9948,6 +10012,7 @@
                     "segment_other_domain",
                     "domain_unverified",
                     "retries_exhausted",
+                    "content_rejected",
                     null
                   ],
                   "type": [
@@ -14489,6 +14554,50 @@
         ],
         "type": "object"
       },
+      "ResubscribeRequest": {
+        "properties": {
+          "domain_id": {
+            "description": "The verified sending domain the recipient opted out of; confirmation mail is sent from this domain and can only undo this domain's opt-out",
+            "format": "uuid",
+            "type": "string"
+          },
+          "email": {
+            "description": "Recipient email address to send a resubscribe confirmation to",
+            "format": "email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "domain_id"
+        ],
+        "type": "object"
+      },
+      "ResubscribeResponse": {
+        "properties": {
+          "object": {
+            "enum": [
+              "resubscribe_request"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "description": "sent: confirmation email queued; not_unsubscribed: no domain opt-out exists; team_unsubscribed: a whole-team opt-out exists and cannot be undone here; throttled: one confirmation was already sent for this address and domain within the last 24 hours",
+            "enum": [
+              "sent",
+              "not_unsubscribed",
+              "team_unsubscribed",
+              "throttled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "status"
+        ],
+        "type": "object"
+      },
       "ResumeBroadcastResponse": {
         "properties": {
           "id": {
@@ -16968,7 +17077,7 @@
             "type": "string"
           },
           "dormant_check": {
-            "description": "BillionSend extension: when true (the default), a contact who got 8 or more of your broadcasts and automation emails with no tracked open or click for 120 days (or ever) gets a short \"still want these?\" email with a confirm link instead of this broadcast, and is left out of later broadcasts if it does not confirm or engage within 14 days. Applies only when the sending domain has open or click tracking on. false sends the content to everyone",
+            "description": "BillionSend extension: when true (the default), a contact who got many of your broadcasts and automation emails with no tracked open or click for a long time (or ever) gets a short \"still want these?\" email with a confirm link instead of this broadcast, and is left out of later broadcasts if it does not confirm or engage after a while. Applies only when the sending domain has open or click tracking on. false sends the content to everyone",
             "type": "boolean"
           },
           "from": {
@@ -19580,13 +19689,96 @@
     },
     "/agent/signup": {
       "post": {
-        "description": "BillionSend extension, no API key needed. Creates an account for an agent without a person present: a team named after the agent, one inbox on the shared domain (no DNS) and an inbox-scoped key for it, so the agent can receive mail at once. The account is **unclaimed**: it only receives, and every send answers 403 `team_unclaimed`. A claim link goes to `human_email`; the person opens it, signs in and claims the account, which becomes theirs on the Free plan (the key keeps working, as an inbox-scoped key under their team). An account nobody claims deletes itself 7 days after signup. Limits: 3 signups per client address per hour, 100 per hour in all, 3 per `human_email` per day.",
+        "description": "BillionSend extension, no API key needed. The first of two steps: it checks `human_email` and sends it a six-digit code. No account, inbox or key exists until `POST /agent/signup/verify` is given that code, which works for 10 minutes. Limits: 3 signups per client address per hour, 100 per hour in all, 3 per `human_email` per day, and 10 per email domain per day (public providers aside).",
         "operationId": "agent.signup",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AgentSignupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSignupPending"
+                }
+              }
+            },
+            "description": "The code is on its way to human_email",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error: human_email or name refused (an address that is disposable, shared, on a BillionSend domain or can't be confirmed; not a plain name, a brand look-alike)",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too many signups from this address, in all, or for this human_email or its domain; retry-after says when to try again",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "human_email can't be checked right now; retry-after says when to try again",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "Sign up as an agent",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
+    "/agent/signup/verify": {
+      "post": {
+        "description": "BillionSend extension, no API key needed. Takes the code mailed to `human_email` and creates the account: a team named after the agent, one inbox on the shared domain (no DNS) and an inbox-scoped key for it. The account is **unclaimed**: it only receives, and every send answers 403 `team_unclaimed`. A claim link goes to `human_email`; the person opens it, signs in and claims the account, which becomes theirs on the Free plan (the key keeps working, as an inbox-scoped key under their team). An account nobody claims deletes itself 7 days after signup. A signup takes 5 tries in all; at most 3 unclaimed accounts wait on one email domain at once (public providers aside).",
+        "operationId": "agent.verify",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentSignupVerifyRequest"
               }
             }
           },
@@ -19616,7 +19808,7 @@
                 }
               }
             },
-            "description": "The username is already used by an inbox",
+            "description": "The username is already used by an inbox: send the code again with another",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -19631,7 +19823,7 @@
                 }
               }
             },
-            "description": "Validation error: human_email, name or username refused (disposable or BillionSend address, not a plain name, a brand look-alike, a reserved name)",
+            "description": "The code is wrong, used or expired, or the username is refused (a brand look-alike, a reserved name)",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -19646,7 +19838,7 @@
                 }
               }
             },
-            "description": "Too many signups from this address, in all, or for this human_email; retry-after says when to try again",
+            "description": "Too many tries from this address, or too many unclaimed accounts wait on this human_email or its domain; retry-after says when to try again",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -19670,7 +19862,7 @@
           }
         },
         "security": [],
-        "summary": "Sign up as an agent",
+        "summary": "Finish an agent signup",
         "tags": [
           "Agent"
         ]
@@ -26138,6 +26330,150 @@
           }
         },
         "summary": "Duplicate a broadcast",
+        "tags": [
+          "Broadcasts"
+        ]
+      }
+    },
+    "/broadcasts/{id}/estimate": {
+      "post": {
+        "description": "BillionSend extension. Runs every check sending runs and asks the send planner when this draft would finish if sent now (or at `scheduled_at`), and changes nothing: the answer is what `POST /broadcasts/{id}/send` would answer, with the same `finishes_at` and `warning`, and the same refusals (403 sending paused, 422 too large or invalid). `finishes_at` is null when no estimate can be made.",
+        "operationId": "broadcasts.estimate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendBroadcastRequest"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendBroadcastResponse"
+                }
+              }
+            },
+            "description": "When the broadcast would finish, and a warning when it would wait or be paced",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not a draft",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing, malformed, unknown or revoked API key",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Sending paused, or a From on the shared inbox domain; refused to a sending-only key, a key held to one inbox (restricted_api_key)",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error, too large, or a broadcast of a broadcast group (grouped_broadcast)",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Over the rate limit (rate_limit_exceeded, with Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the request may be retried; sent with rate_limit_exceeded",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          }
+        },
+        "summary": "Estimate a broadcast's send",
         "tags": [
           "Broadcasts"
         ]
@@ -50845,6 +51181,124 @@
           }
         },
         "summary": "Record an unsubscribe",
+        "tags": [
+          "Unsubscribes"
+        ]
+      }
+    },
+    "/unsubscribes/resubscribe": {
+      "post": {
+        "description": "Sends a confirmation email from the specified domain when the address has a domain-level opt-out on it. The email carries a signed link to the domain's hosted unsubscribe page, where only the recipient can press Resubscribe to remove that domain's opt-out row. Team-wide opt-outs, hard bounces, complaints and cross-team suppressions are never bypassed. At most one confirmation email is sent per address and domain every 24 hours.",
+        "operationId": "unsubscribes.resubscribe",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResubscribeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResubscribeResponse"
+                }
+              }
+            },
+            "description": "Accepted. status is sent, not_unsubscribed, team_unsubscribed, or throttled.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing, malformed, unknown or revoked API key",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A key held to one domain named another domain, the domain is not verified, or sending is blocked for the team/domain; refused to a sending-only key, a key held to one inbox (restricted_api_key)",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Domain not found",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error, recipient is suppressed, or unsubscribe signing is not configured",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Sending quota reached, or the rate limit (rate_limit_exceeded, with Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the request may be retried; sent with rate_limit_exceeded",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          }
+        },
+        "summary": "Send a domain resubscribe confirmation email",
         "tags": [
           "Unsubscribes"
         ]

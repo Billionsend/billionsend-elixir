@@ -29,7 +29,7 @@ defmodule BillionSend.ReadmeTest do
   @handled [
     "def deps do",
     "client = BillionSend.client()  # reads BILLIONSEND_API_KEY",
-    "{:ok, signup} = BillionSend.Agent.signup(BillionSend.client(), %{human_email: \"owner@example.com\", name: \"Scout\"})",
+    "{:ok, pending} = BillionSend.Agent.signup(BillionSend.client(), %{human_email: \"owner@example.com\", name: \"Scout\"})",
     "BillionSend.Emails.send(client, message, idempotency_key: \"welcome/\#{user.id}\")",
     "alias BillionSend.{Inboxes, InboxStreamEvent}",
     "{:ok, pod} = BillionSend.Pods.create(client, %{name: \"Acme Inc.\", client_id: \"customer_12345\"})",
@@ -118,15 +118,18 @@ defmodule BillionSend.ReadmeTest do
   end
 
   test "an agent signs up without a key and then asks its own status", %{mock: mock} do
-    answer(mock, "POST", "/agent/signup", &Map.put(&1, "api_key", Contract.api_key()))
+    %{"id" => id} = answer(mock, "POST", "/agent/signup")
+    answer(mock, "POST", "/agent/signup/verify", &Map.put(&1, "api_key", Contract.api_key()))
     %{"status" => status} = answer(mock, "GET", "/agent/status")
 
     {_, binding} = run(block(Enum.at(@handled, 2)))
 
     assert binding[:status] == status
     assert binding[:client].api_key == Contract.api_key()
-    [signup, status_call] = Mock.calls(mock)
+    [signup, verify, status_call] = Mock.calls(mock)
     assert Call.header(signup, "authorization") == nil
+    assert Call.header(verify, "authorization") == nil
+    assert verify.body == %{"id" => id, "code" => "123456"}
     assert Call.header(status_call, "authorization") == "Bearer " <> Contract.api_key()
     assert signup.body == %{"human_email" => "owner@example.com", "name" => "Scout"}
     assert Mock.violations(mock) == []

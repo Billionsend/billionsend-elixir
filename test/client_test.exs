@@ -49,12 +49,20 @@ defmodule BillionSend.ClientTest do
     end)
   end
 
-  test "agent signup goes without a key" do
+  test "agent signup and verify go without a key" do
     with_env(%{"BILLIONSEND_API_KEY" => nil}, fn ->
       {client, mock} = client(api_key: nil)
 
       assert {:ok, _} =
                BillionSend.Agent.signup(client, %{human_email: "owner@example.com", name: "Scout"})
+
+      assert Call.header(List.last(Mock.calls(mock)), "authorization") == nil
+
+      assert {:ok, _} =
+               BillionSend.Agent.verify(client, %{
+                 id: "6a1f1d38-3c55-4a4e-9a57-0f2b3c4d5e6f",
+                 code: "123456"
+               })
 
       assert Call.header(List.last(Mock.calls(mock)), "authorization") == nil
     end)

@@ -2,7 +2,7 @@
 
 The official Elixir client for the [BillionSend](https://billionsend.com) API: send and receive email, run inboxes for agents and people, manage domains, contacts, broadcasts, templates, webhooks and more.
 
-- Every operation of the API (264), named after the API's own `operationId`s.
+- Every operation of the API (267), named after the API's own `operationId`s.
 - No dependencies: OTP's `:httpc` and `:ssl`, and Elixir's built-in `JSON`.
 - Sends that never go out twice, retries, lazy paging streams, live event streams that resume where they stopped, and webhook signature verification.
 
@@ -42,11 +42,13 @@ A client is a plain struct: build it once and pass it to every call, from any pr
 
 Pass an API key (`bs_…`) as `api_key:` or set `BILLIONSEND_API_KEY`; whitespace around it, such as the newline a file read leaves, is dropped. Keys are made in the dashboard or with `BillionSend.ApiKeys.create/3`. A key scoped to one inbox can only reach that inbox.
 
-An agent can also create its own account, the one call that needs no key:
+An agent can also create its own account with no key, in two steps: `signup` mails a six-digit code to the person behind it, and `verify` takes that code and answers with the new key and inbox. These are the only two calls that need no key:
 
 ```elixir
-{:ok, signup} = BillionSend.Agent.signup(BillionSend.client(), %{human_email: "owner@example.com", name: "Scout"})
-client = BillionSend.client(api_key: signup["api_key"])
+{:ok, pending} = BillionSend.Agent.signup(BillionSend.client(), %{human_email: "owner@example.com", name: "Scout"})
+code = "123456" # the six digits mailed to human_email
+{:ok, account} = BillionSend.Agent.verify(BillionSend.client(), %{id: pending["id"], code: code})
+client = BillionSend.client(api_key: account["api_key"])
 {:ok, %{"status" => status}} = BillionSend.Agent.status(client)
 ```
 
@@ -193,21 +195,21 @@ end
 | `BillionSend.Contacts` (`.Topics`, `.Segments`, `.Batch`, `.Imports`) | create, list, get, update, delete, preferences_link; `Segments.list`, `Segments.add`, `Segments.remove`; `Topics.list`, `Topics.update`; `Batch.create`, `Batch.get`, `Batch.remove`; CSV uploads with `Imports.create`, `Imports.list`, `Imports.get` |
 | `BillionSend.Audiences.Contacts` | contacts addressed through an audience |
 | `BillionSend.ContactProperties`, `.Segments` (`.Contacts`), `.Topics` | contact data and grouping |
-| `BillionSend.Broadcasts` | create, list, get, update, delete, send, duplicate, cancel, recipients, clicked_links |
+| `BillionSend.Broadcasts` | create, list, get, update, delete, send, duplicate, cancel, recipients, clicked_links, estimate |
 | `BillionSend.BroadcastGroups` | create, list, get, update, remove, send, cancel: one send from several of your domains, a broadcast per domain |
 | `BillionSend.Templates` (`.Versions`, `.Ai`) | create, list, get, update, delete, publish, duplicate; `Versions.restore`; `Ai.draft`, `Ai.review` |
 | `BillionSend.Webhooks` (`.Events`) | create, list, get, update, delete, rotate_signing_secret; `Events.list`, `Events.get`, `Events.replay`, `Events.Attempts.list` |
 | `BillionSend.Automations` (`.Runs`) | create, list, get, update, remove, validate, duplicate, simulate, stop (takes an optional body: `cancel_runs`), metrics; `Runs.list`, `Runs.get`, `Runs.cancel` |
 | `BillionSend.Events` | custom events: create, list, get, update, remove, send |
 | `BillionSend.Logs`, `.OauthGrants` | request logs (list, get) and OAuth grants (list, revoke) |
-| `BillionSend.Suppressions` (`.Batch`), `.Unsubscribes` | suppression list (`Batch.add`, `Batch.remove`) and opt-outs; an entry is for one address or, with `domain:` / `domains:`, for a whole domain: its `"email"` is `nil` then (`"kind"` says which, `"removable"` is `false` for a bounce or a complaint), and `list(client, kind: "all")` lists both |
+| `BillionSend.Suppressions` (`.Batch`), `.Unsubscribes` | suppression list (`Batch.add`, `Batch.remove`) and opt-outs (`Unsubscribes.resubscribe` mails a recipient a link to come back); an entry is for one address or, with `domain:` / `domains:`, for a whole domain: its `"email"` is `nil` then (`"kind"` says which, `"removable"` is `false` for a bounce or a complaint), and `list(client, kind: "all")` lists both |
 | `BillionSend.Verifications` | availability, estimate, create, list, get |
 | `BillionSend.Usage`, `.Deliverability` | account usage and sending health |
 | `BillionSend.Inboxes` (`.Events`) | create, list, get, update, delete, send; `Events.stream`, `Events.stream_inbox` |
 | `BillionSend.Inboxes.Agent` (`get`, `update`), `.Safety`, `.Labels`, `.Codes`, `.Quarantine`, `.Drafts`, `.ForwardAddresses`, `.Filters`, `.Webhook`, `.Messages` | inbox settings, labels, verification codes, held mail, drafts, forward addresses, receiving filters, the inbox's webhook, message import |
 | `BillionSend.Inboxes.Identity` (`get`, `update`, `authorize`), `.Calendar` (`get`, `update`, `list_events`, `create_event`, `get_agenda`, `get_event`, `update_event`, `delete_event`, `list_event_instances`, `respond_to_event`) | an inbox signing in to another app; the inbox's calendar (writes take `:if_match`) |
 | `BillionSend.Inboxes.Threads` (`.Labels`, `.Emails`) | list, search, get, update, delete; thread labels; messages, reply and forward |
-| `BillionSend.Agent` (`.Billing`) | signup, status, claim_email; `Billing.get`, `Billing.subscribe`, `Billing.pay_invoice`, `Billing.cancel` |
+| `BillionSend.Agent` (`.Billing`) | signup, verify, status, claim_email; `Billing.get`, `Billing.subscribe`, `Billing.pay_invoice`, `Billing.cancel` |
 | `BillionSend.Billing` (`.Plans`, `.Plan`, `.Overage`, `.Addons`, `.Subscription`, `.Portal`, `.Invoices`) | the team's plan and invoices: get, plans, change the plan, overage, add-ons, cancel and resume, the customer portal, invoices (`Invoices.list_all`) |
 | `BillionSend.Team` (`.Members`, `.Invitations`), `.Notifications`, `.Exports` | team: get, update, members, invitations; notification settings; CSV exports: create, get |
 | `BillionSend.Pods` (`.Usage`) | create, list (and `list_all`, filtered by `client_id:`), get, update, delete; `Usage.get` |
@@ -243,7 +245,7 @@ Each function is named after its operation's `operationId` in the API document: 
 
 Arguments come in this order: the client, the path parameters (`BillionSend.Domains.get(client, domain_id)`; a `nil` or empty one raises `ArgumentError` instead of calling the whole collection), the request body as a map, or a keyword list, which is sent as an object (`BillionSend.Domains.create(client, %{name: "acme.dev"})`), then a keyword list of options: the query and header parameters (`BillionSend.Emails.list(client, limit: 50)`; a list parameter takes a list), `:extra_headers` and `:timeout`. A body the operation does not require may be left out (`BillionSend.Domains.verify(client, domain_id)`). An unknown option, or a missing required one, raises `ArgumentError` before anything is sent. Anything the functions do not cover goes through `BillionSend.Client.request(client, "GET", "/path", query: [...])`.
 
-The functions cover all 264 operations of the published OpenAPI document and are built from the snapshot in `openapi/api.openapi.json`, which is the published document as of 1 December 2026. Request bodies and answers are plain maps, so a field the API adds later is sent and returned as it is.
+The functions cover all 267 operations of the published OpenAPI document and are built from the snapshot in `openapi/api.openapi.json`, which is the published document as of 22 December 2026. Request bodies and answers are plain maps, so a field the API adds later is sent and returned as it is.
 
 ## Pagination
 
@@ -294,7 +296,7 @@ A 429 is retried for every method: the API refuses before it writes anything. Ot
 
 | Option | Environment | Default |
 | --- | --- | --- |
-| `api_key:` | `BILLIONSEND_API_KEY` | none (only `Agent.signup` works without one; any other call returns `BillionSend.AuthenticationError`, `missing_api_key`) |
+| `api_key:` | `BILLIONSEND_API_KEY` | none (only `Agent.signup` and `Agent.verify` work without one; any other call returns `BillionSend.AuthenticationError`, `missing_api_key`) |
 | `base_url:` | `BILLIONSEND_BASE_URL` | `https://api.billionsend.com` |
 | `timeout:` | | `60_000` ms per attempt, a positive integer (an event stream waits at least 60 s for each read) |
 | `max_retries:` | | `2` |
@@ -310,7 +312,7 @@ scripts/test.sh   # generate --check, format, compile, test and the coverage gat
 
 The SDK is built from a snapshot of the API's OpenAPI document, `openapi/api.openapi.json`. The snapshot is the contract: `scripts/generate.exs` writes `lib/billionsend/resources.ex` from it (module and function names from each `operationId`, idempotency keys where an operation declares the `Idempotency-Key` header, streams for cursor lists), and the tests hold the SDK to it:
 
-- `test/operations_test.exs` runs every operation (186) through a contract mock and through the SDK's default transport on a real local socket, with only what the operation requires and with every parameter and body field it has; what the SDK sends is compared with what the document says it must send (path, query, headers, body), the answer is the document's own example or one built from its schema and must come back unchanged, and every kind of failure is followed. Every answer and every request is also validated against the document's schemas (`test/support/contract.ex`).
+- `test/operations_test.exs` runs every operation (267) through a contract mock and through the SDK's default transport on a real local socket, with only what the operation requires and with every parameter and body field it has; what the SDK sends is compared with what the document says it must send (path, query, headers, body), the answer is the document's own example or one built from its schema and must come back unchanged, and every kind of failure is followed. Every answer and every request is also validated against the document's schemas (`test/support/contract.ex`).
 - `test/wire_test.exs` runs the default transport against real sockets, plain and TLS: headers, bodies, every kind of answer, event streams in every framing, certificate checks.
 - `test/readme_test.exs` runs every code block of this README as written, against a local server that answers by the contract; a block that is added to the README and not to the test fails it.
 - `test/client_test.exs`, `retries_test.exs`, `errors_test.exs`, `pagination_test.exs`, `streaming_test.exs`, `webhook_test.exs` and `new_operations_test.exs` cover the runtime: client options, retries and `Retry-After`, the error shapes, paging, the event stream and its decoder, webhook verification, uploads.

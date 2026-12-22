@@ -373,7 +373,8 @@ defmodule BillionSend.Test.Contract do
   defp of_type("string", s, _) do
     case @formats[s["format"]] do
       nil ->
-        "value"
+        # The one pattern that "value" cannot satisfy: the emailed six-digit code.
+        if(String.contains?(s["pattern"] || "", "\\d{6}"), do: "123456", else: "value")
         |> String.pad_trailing(s["minLength"] || 0, "x")
         |> String.slice(0, s["maxLength"] || 10_000)
 
